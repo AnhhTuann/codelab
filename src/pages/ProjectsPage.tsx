@@ -1,31 +1,62 @@
-import React, { useState } from 'react';
-import { ArrowRight, CheckCircle2, Circle, Clock, FolderKanban, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowRight, Clock, FolderKanban } from 'lucide-react';
 import { AppLayout } from '../components/AppLayout';
 import { CourseThumbnail } from '../components/CourseThumbnail';
 import { DifficultyBadge } from '../components/DifficultyBadge';
+import { EmptyState } from '../components/EmptyState';
+import { FilterDropdown } from '../components/FilterDropdown';
 import { ProgressBar } from '../components/ProgressBar';
+import { SearchBar } from '../components/SearchBar';
 import { useLearning } from '../context/LearningContext';
-import { PROJECTS } from '../data/projects';
-import type { ProjectItem } from '../types/codelab';
+import { useRouter } from '../context/RouterContext';
+import { filterAndSortProjects, type ProjectSortOption } from '../lib/filters';
+import type { Difficulty, ProjectCategory, ProjectItem } from '../types/codelab';
+
+const PROJECT_CATEGORIES: Array<ProjectCategory | 'All'> = [
+  'All',
+  'Web Development',
+  'Frontend',
+  'Backend',
+  'Full Stack',
+  'Data Science',
+  'Mobile Development',
+];
 
 export function ProjectsPage() {
+  const { navigate } = useRouter();
   const {
+    projects,
     startedProjectIds,
     completedMilestoneIds,
     startProject,
-    toggleProjectMilestone,
   } = useLearning();
 
-  const [activeProject, setActiveProject] = useState<ProjectItem | null>(null);
-  const [selectedDifficulty, setSelectedDifficulty] = useState<string>('All');
+  const [query, setQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<ProjectCategory | 'All'>('All');
+  const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty | 'All'>('All');
+  const [sort, setSort] = useState<ProjectSortOption>('popular');
 
-  const visibleProjects = PROJECTS.filter(
-    (p) => selectedDifficulty === 'All' || p.difficulty === selectedDifficulty
+  const visibleProjects = useMemo(
+    () =>
+      filterAndSortProjects(projects, {
+        query,
+        category: selectedCategory,
+        difficulty: selectedDifficulty,
+        sort,
+      }),
+    [projects, query, selectedCategory, selectedDifficulty, sort]
   );
 
   const handleOpenProject = (project: ProjectItem) => {
     startProject(project.id, project.title);
-    setActiveProject(project);
+    navigate(`/projects/${project.id}`);
+  };
+
+  const resetFilters = () => {
+    setQuery('');
+    setSelectedCategory('All');
+    setSelectedDifficulty('All');
+    setSort('popular');
   };
 
   return (
@@ -37,194 +68,154 @@ export function ProjectsPage() {
               Practical Project Library
             </h2>
             <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
-              Build real-world portfolio applications with guided milestone checklists.
+              Build real-world portfolio applications with guided milestone checklists and starter templates.
             </p>
           </div>
-
-          <div className="inline-flex items-center gap-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 p-1 self-start">
-            {['All', 'Beginner', 'Intermediate', 'Advanced'].map((level) => (
-              <button
-                key={level}
-                type="button"
-                onClick={() => setSelectedDifficulty(level)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                  selectedDifficulty === level
-                    ? 'bg-white dark:bg-slate-900 text-[#172033] dark:text-white shadow-xs'
-                    : 'text-[#64748B] dark:text-slate-400 hover:text-[#172033] dark:hover:text-white'
-                }`}
-              >
-                {level}
-              </button>
-            ))}
-          </div>
+          <span className="text-xs font-medium text-[#64748B] dark:text-slate-400 tabular-nums">
+            Showing {visibleProjects.length} of {projects.length} projects
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {visibleProjects.map((project) => {
-            const isStarted = startedProjectIds.includes(project.id);
-            const doneCount = project.milestones.filter((m) =>
-              completedMilestoneIds.includes(m.id)
-            ).length;
-            const pct = Math.round((doneCount / project.milestones.length) * 100);
-
-            return (
-              <article
-                key={project.id}
-                className="flex flex-col overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-              >
-                <CourseThumbnail
-                  title={project.title}
-                  coverImage={project.coverImage}
-                  theme={project.theme}
-                  codeLabel={project.category}
-                  className="h-44 w-full"
-                />
-
-                <div className="flex flex-1 flex-col p-5">
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] dark:text-slate-400">
-                    <span className="truncate">{project.skills.join(' · ')}</span>
-                    <DifficultyBadge level={project.difficulty} />
-                  </div>
-
-                  <h3 className="mt-2 font-display text-lg font-semibold text-[#172033] dark:text-slate-100">
-                    {project.title}
-                  </h3>
-                  <p className="mt-1.5 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed flex-1">
-                    {project.description}
-                  </p>
-
-                  <div className="mt-4 flex items-center gap-4 text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                      {project.estimatedHours} hrs est.
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
-                      {project.milestones.length} milestones
-                    </span>
-                  </div>
-
-                  <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                    {isStarted && (
-                      <ProgressBar
-                        value={pct}
-                        label={`${doneCount}/${project.milestones.length} milestones`}
-                        showPercentage
-                      />
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleOpenProject(project)}
-                      className={`w-full inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors whitespace-nowrap ${
-                        isStarted
-                          ? 'bg-[#635BFF]/10 text-[#635BFF] dark:bg-[#635BFF]/20 dark:text-indigo-300 hover:bg-[#635BFF] hover:text-white'
-                          : 'bg-[#635BFF] text-white hover:bg-[#5249F5]'
-                      }`}
-                    >
-                      <span>{isStarted ? 'Continue Project' : 'Start Project'}</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+        {/* Search, Category, Difficulty & Sort */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+          <SearchBar
+            value={query}
+            onChange={setQuery}
+            placeholder="Search projects..."
+            label="Search projects"
+            className="sm:col-span-2 lg:col-span-5"
+          />
+          <FilterDropdown
+            label="Filter by category"
+            value={selectedCategory}
+            onChange={(val) => setSelectedCategory(val as ProjectCategory | 'All')}
+            options={PROJECT_CATEGORIES.map((c) => ({
+              label: c === 'All' ? 'All Categories' : c,
+              value: c,
+            }))}
+            className="lg:col-span-3"
+          />
+          <FilterDropdown
+            label="Filter by difficulty"
+            value={selectedDifficulty}
+            onChange={(val) => setSelectedDifficulty(val as Difficulty | 'All')}
+            options={[
+              { label: 'All Levels', value: 'All' },
+              { label: 'Beginner', value: 'Beginner' },
+              { label: 'Intermediate', value: 'Intermediate' },
+              { label: 'Advanced', value: 'Advanced' },
+            ]}
+            className="lg:col-span-2"
+          />
+          <FilterDropdown
+            label="Sort projects"
+            value={sort}
+            onChange={(val) => setSort(val as ProjectSortOption)}
+            options={[
+              { label: 'Popular', value: 'popular' },
+              { label: 'Newest', value: 'newest' },
+              { label: 'Shortest Duration', value: 'duration' },
+            ]}
+            className="lg:col-span-2"
+          />
         </div>
-      </div>
 
-      {/* Interactive Project Milestones Drawer/Modal */}
-      {activeProject && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="project-modal-title"
-        >
-          <div className="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl overflow-hidden">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 px-6 py-5">
-              <div>
-                <div className="flex items-center gap-2 text-xs text-[#64748B] dark:text-slate-400">
-                  <span>{activeProject.category}</span>
-                  <span>·</span>
-                  <DifficultyBadge level={activeProject.difficulty} />
-                </div>
-                <h3
-                  id="project-modal-title"
-                  className="mt-1 font-display text-xl font-bold text-[#172033] dark:text-slate-100"
+        {visibleProjects.length === 0 ? (
+          <EmptyState
+            title="No projects match your filters"
+            description="Adjust your search term, category, or difficulty filter to explore all projects."
+            actionLabel="Reset Filters"
+            onAction={resetFilters}
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {visibleProjects.map((project) => {
+              const isStarted = startedProjectIds.includes(project.id);
+              const doneCount = project.milestones.filter((m) =>
+                completedMilestoneIds.includes(m.id)
+              ).length;
+              const pct =
+                project.milestones.length > 0
+                  ? Math.round((doneCount / project.milestones.length) * 100)
+                  : 0;
+
+              return (
+                <article
+                  key={project.id}
+                  className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-all duration-200 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm"
                 >
-                  {activeProject.title}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveProject(null)}
-                aria-label="Close project guide"
-                className="rounded-lg p-1.5 text-[#64748B] hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenProject(project)}
+                    className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
+                  >
+                    <CourseThumbnail
+                      title={project.title}
+                      coverImage={project.coverImage}
+                      theme={project.theme}
+                      codeLabel={project.category}
+                      className="h-44 w-full"
+                    />
+                  </button>
 
-            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-[#F8F9FC] dark:bg-slate-950 p-4 text-xs text-[#64748B] dark:text-slate-300">
-                <p className="font-semibold text-[#172033] dark:text-slate-100">
-                  Starter Specification
-                </p>
-                <p className="mt-1">{activeProject.starterRepoSummary}</p>
-              </div>
+                  <div className="flex flex-1 flex-col p-5">
+                    <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] dark:text-slate-400">
+                      <span className="truncate">{project.skills.join(' · ')}</span>
+                      <DifficultyBadge level={project.difficulty} />
+                    </div>
 
-              <div>
-                <h4 className="font-display text-sm font-semibold text-[#172033] dark:text-slate-100 mb-3">
-                  Build Milestones
-                </h4>
-                <div className="space-y-2.5">
-                  {activeProject.milestones.map((m) => {
-                    const done = completedMilestoneIds.includes(m.id);
-                    return (
+                    <h3 className="mt-2 font-display text-lg font-semibold text-[#172033] dark:text-slate-100">
                       <button
-                        key={m.id}
                         type="button"
-                        onClick={() => toggleProjectMilestone(m.id)}
-                        className="w-full flex items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 text-left hover:border-[#635BFF] transition-colors"
+                        onClick={() => handleOpenProject(project)}
+                        className="text-left hover:text-[#635BFF] dark:hover:text-indigo-400 transition-colors"
                       >
-                        {done ? (
-                          <CheckCircle2 className="h-5 w-5 text-[#16A34A] shrink-0 mt-0.5" aria-hidden="true" />
-                        ) : (
-                          <Circle className="h-5 w-5 text-slate-300 dark:text-slate-600 shrink-0 mt-0.5" aria-hidden="true" />
-                        )}
-                        <div>
-                          <p
-                            className={`text-sm font-semibold ${
-                              done
-                                ? 'line-through text-[#64748B]'
-                                : 'text-[#172033] dark:text-slate-100'
-                            }`}
-                          >
-                            {m.title}
-                          </p>
-                          <p className="mt-0.5 text-xs text-[#64748B] dark:text-slate-400">
-                            {m.detail}
-                          </p>
-                        </div>
+                        {project.title}
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+                    </h3>
+                    <p className="mt-1.5 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed flex-1">
+                      {project.description}
+                    </p>
 
-            <div className="flex items-center justify-end gap-3 border-t border-slate-200 dark:border-slate-800 px-6 py-4">
-              <button
-                type="button"
-                onClick={() => setActiveProject(null)}
-                className="rounded-lg bg-[#635BFF] px-4 py-2 text-sm font-semibold text-white hover:bg-[#5249F5]"
-              >
-                Done
-              </button>
-            </div>
+                    <div className="mt-4 flex items-center gap-4 text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                        {project.estimatedHours} hrs est.
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+                        {project.milestones.length} milestones
+                      </span>
+                    </div>
+
+                    <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                      {isStarted && (
+                        <ProgressBar
+                          value={pct}
+                          label={`${doneCount}/${project.milestones.length} milestones`}
+                          showPercentage
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleOpenProject(project)}
+                        className={`w-full inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors whitespace-nowrap ${
+                          isStarted
+                            ? 'bg-[#635BFF]/10 text-[#635BFF] dark:bg-[#635BFF]/20 dark:text-indigo-300 hover:bg-[#635BFF] hover:text-white'
+                            : 'bg-[#635BFF] text-white hover:bg-[#5249F5]'
+                        }`}
+                      >
+                        <span>{isStarted ? 'Continue Project' : 'Start Project'}</span>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </AppLayout>
   );
 }

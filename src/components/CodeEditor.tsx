@@ -1,5 +1,5 @@
-import React, { useMemo, useRef } from 'react';
-import { Lightbulb, Play, RotateCcw, Send } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Check, Copy, Lightbulb, Loader2, Play, RotateCcw, Send } from 'lucide-react';
 import type { ProgrammingLanguage } from '../types/codelab';
 
 interface CodeEditorProps {
@@ -9,7 +9,7 @@ interface CodeEditorProps {
   availableLanguages?: ProgrammingLanguage[];
   onLanguageChange?: (lang: ProgrammingLanguage) => void;
   onRun: () => void;
-  onSubmit: () => void;
+  onSubmit?: () => void;
   onReset: () => void;
   onToggleHint?: () => void;
   hintVisible?: boolean;
@@ -22,8 +22,12 @@ const LANGUAGE_LABELS: Record<ProgrammingLanguage, string> = {
   python: 'Python 3',
   javascript: 'JavaScript',
   typescript: 'TypeScript',
-  html: 'HTML / CSS',
+  html: 'HTML5',
+  css: 'CSS3',
   sql: 'SQL',
+  c: 'C',
+  cpp: 'C++',
+  java: 'Java',
 };
 
 function escapeHtml(str: string): string {
@@ -43,15 +47,23 @@ function highlightCode(code: string, language: ProgrammingLanguage): string {
       ? '--[^\\n]*'
       : language === 'html'
       ? '&lt;!--[\\s\\S]*?--&gt;'
-      : '\\/\\/[^\\n]*';
+      : language === 'css'
+      ? '\\/\\*[\\s\\S]*?\\*\\/'
+      : '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/';
 
   const kwWords =
     language === 'python'
-      ? 'def|return|for|in|range|if|elif|else|print|True|False|None|and|or|not|len|import|from'
+      ? 'def|return|for|in|range|if|elif|else|print|True|False|None|and|or|not|len|import|from|class|while'
       : language === 'sql'
-      ? 'SELECT|FROM|WHERE|INNER|JOIN|ON|LEFT|RIGHT|GROUP|BY|ORDER|LIMIT|AS|AND|OR|select|from|where|inner|join|on'
+      ? 'SELECT|FROM|WHERE|INNER|JOIN|ON|LEFT|RIGHT|GROUP|BY|ORDER|LIMIT|AS|AND|OR|COUNT|SUM|AVG|select|from|where|inner|join|on|group|by|order|limit'
       : language === 'html'
       ? '&lt;\\/?[a-zA-Z0-9-]+|&gt;'
+      : language === 'css'
+      ? 'display|grid|flex|color|background|padding|margin|border|font-family|grid-template-columns|gap|border-radius'
+      : language === 'c' || language === 'cpp'
+      ? 'include|int|void|char|double|float|bool|return|if|else|for|while|printf|cout|cin|std|vector|string|using|namespace|const'
+      : language === 'java'
+      ? 'public|private|class|static|void|int|String|boolean|double|return|if|else|for|while|new|System|out|println|import'
       : 'function|const|let|var|return|if|else|for|while|try|catch|interface|type|export|import|from|true|false|null|undefined|typeof|async|await';
 
   const masterRegex = new RegExp(
@@ -88,6 +100,7 @@ export function CodeEditor({
 }: CodeEditorProps) {
   const preRef = useRef<HTMLPreElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [copied, setCopied] = useState(false);
 
   const lines = useMemo(() => {
     const split = code.split('\n');
@@ -103,7 +116,18 @@ export function CodeEditor({
     }
   };
 
+  const handleCopy = () => {
+    navigator.clipboard?.writeText(code).catch(() => {});
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      if (!isRunning) onRun();
+      return;
+    }
     if (e.key === 'Tab') {
       e.preventDefault();
       const target = e.currentTarget;
@@ -147,7 +171,7 @@ export function CodeEditor({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {onToggleHint && (
             <button
               type="button"
@@ -160,9 +184,21 @@ export function CodeEditor({
               }`}
             >
               <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{hintVisible ? 'Hide Hint' : 'Get Hint'}</span>
+              <span>{hintVisible ? 'Hide Hint' : 'Hint'}</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
+          >
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
           <button
             type="button"
             onClick={onReset}
@@ -176,7 +212,6 @@ export function CodeEditor({
 
       {/* Code Editing Area */}
       <div className="relative flex min-h-[260px] max-h-[380px] flex-1 overflow-hidden">
-        {/* Line numbers */}
         <div
           aria-hidden="true"
           className="select-none border-r border-slate-800/80 bg-[#0B1120] py-4 pl-3 pr-3 text-right font-mono tabular-nums text-slate-500"
@@ -187,7 +222,6 @@ export function CodeEditor({
           ))}
         </div>
 
-        {/* Highlighted pre + interactive textarea */}
         <div className="relative flex-1 overflow-hidden">
           <pre
             ref={preRef}
@@ -216,7 +250,7 @@ export function CodeEditor({
       {/* Bottom Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-[#131C31] px-3.5 py-2.5">
         <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-          {lines.length} lines · Tab inserts 2 spaces
+          {lines.length} lines · Ctrl/Cmd+Enter to run
         </span>
         <div className="flex items-center gap-2">
           <button
@@ -225,18 +259,24 @@ export function CodeEditor({
             disabled={isRunning}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-60 transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
           >
-            <Play className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Run Code</span>
+            {isRunning ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{isRunning ? 'Running...' : 'Run Code'}</span>
           </button>
-          <button
-            type="button"
-            onClick={onSubmit}
-            disabled={isRunning}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#635BFF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#5249F5] disabled:opacity-60 transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            <Send className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{submitLabel}</span>
-          </button>
+          {onSubmit && (
+            <button
+              type="button"
+              onClick={onSubmit}
+              disabled={isRunning}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#635BFF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#5249F5] disabled:opacity-60 transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{submitLabel}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

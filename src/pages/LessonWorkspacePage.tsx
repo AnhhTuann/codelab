@@ -21,11 +21,11 @@ import { EmptyState } from '../components/EmptyState';
 import { ExerciseCard } from '../components/ExerciseCard';
 import { LessonDiagram } from '../components/LessonDiagram';
 import { ProgressBar } from '../components/ProgressBar';
-import { TerminalPanel } from '../components/TerminalPanel';
+import { TerminalPanel, type TerminalTab } from '../components/TerminalPanel';
 import { useLearning } from '../context/LearningContext';
+import { useToast } from '../context/ToastContext';
 import { useRouter } from '../context/RouterContext';
-import { COURSES } from '../data/courses';
-import { simulateCodeExecution } from '../lib/codeRunner';
+import { executeCodeAsync } from '../lib/codeRunner';
 import {
   calculateCourseProgress,
   getAdjacentLessons,
@@ -43,20 +43,23 @@ export function LessonWorkspacePage({
   lessonId,
 }: LessonWorkspacePageProps) {
   const { navigate } = useRouter();
+  const { showToast } = useToast();
   const {
+    courses,
     completedLessonIds,
     savedLessonCode,
     saveLessonCode,
+    setLastAccessedLesson,
     setLessonCompleted,
     toggleLessonCompleted,
     enrollInCourse,
     enrolledCourseIds,
     editorFontSize,
-    theme,
+    resolvedTheme,
     toggleTheme,
   } = useLearning();
 
-  const course = COURSES.find((c) => c.id === courseId);
+  const course = courses.find((c) => c.id === courseId);
   const allLessons = course ? getCourseLessonsFlat(course) : [];
   const lesson = allLessons.find((l) => l.id === lessonId) ?? allLessons[0];
 
@@ -65,8 +68,9 @@ export function LessonWorkspacePage({
   const [code, setCode] = useState('');
   const [language, setLanguage] = useState<ProgrammingLanguage>('python');
   const [hintVisible, setHintVisible] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<ExecutionResult | null>(null);
-  const [terminalTab, setTerminalTab] = useState<'console' | 'tests'>('console');
+  const [terminalTab, setTerminalTab] = useState<TerminalTab>('console');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [submissionBanner, setSubmissionBanner] = useState<'passed' | 'failed' | null>(null);
 
@@ -75,6 +79,7 @@ export function LessonWorkspacePage({
     if (!enrolledCourseIds.includes(course.id)) {
       enrollInCourse(course.id, course.title);
     }
+    setLastAccessedLesson(course.id, lesson.id);
     const stored = savedLessonCode[lesson.id];
     setCode(stored ?? lesson.exercise.starterCode);
     setLanguage(lesson.exercise.language);
@@ -108,20 +113,23 @@ export function LessonWorkspacePage({
     saveLessonCode(lesson.id, nextCode);
   };
 
-  const handleRunCode = () => {
-    const execResult = simulateCodeExecution(
+  const handleRunCode = async () => {
+    setIsRunning(true);
+    setSubmissionBanner(null);
+    const execResult = await executeCodeAsync(
       code,
       language,
       lesson.exercise.testCases,
       lesson.exercise.simulatedOutput
     );
     setResult(execResult);
-    setTerminalTab('console');
-    setSubmissionBanner(null);
+    setTerminalTab(execResult.htmlPreview ? 'preview' : 'console');
+    setIsRunning(false);
   };
 
-  const handleSubmitAnswer = () => {
-    const execResult = simulateCodeExecution(
+  const handleSubmitAnswer = async () => {
+    setIsRunning(true);
+    const execResult = await executeCodeAsync(
       code,
       language,
       lesson.exercise.testCases,
@@ -129,9 +137,11 @@ export function LessonWorkspacePage({
     );
     setResult(execResult);
     setTerminalTab('tests');
+    setIsRunning(false);
     if (execResult.success) {
       setSubmissionBanner('passed');
       setLessonCompleted(lesson.id, true, lesson.title, course.title);
+      showToast(`Passed "${lesson.title}"! Lesson completed.`, 'success');
     } else {
       setSubmissionBanner('failed');
     }
@@ -191,21 +201,17 @@ export function LessonWorkspacePage({
             aria-label={sidebarOpen ? 'Hide curriculum sidebar' : 'Show curriculum sidebar'}
             className="hidden lg:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-medium text-[#64748B] dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
           >
-            {sidebarOpen ? (
-              <PanelLeftClose className="h-4 w-4" />
-            ) : (
-              <PanelLeftOpen className="h-4 w-4" />
-            )}
+            {sidebarOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
             <span>Syllabus</span>
           </button>
 
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 text-[#64748B] dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
           >
-            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {resolvedTheme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
           <button
@@ -315,7 +321,6 @@ export function LessonWorkspacePage({
           aria-label="Lesson reading content"
         >
           <div className="flex-1 p-5 sm:p-7 space-y-6 max-w-3xl mx-auto w-full">
-            {/* Lesson Header */}
             <header className="space-y-3 border-b border-slate-200 dark:border-slate-800 pb-5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] dark:text-slate-400">
                 <span className="font-medium tabular-nums">
@@ -337,7 +342,6 @@ export function LessonWorkspacePage({
                 {lesson.summary}
               </p>
 
-              {/* Learning Objectives */}
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 mt-3">
                 <h2 className="font-display text-xs font-semibold text-[#64748B] dark:text-slate-400">
                   Learning Objectives
@@ -356,7 +360,6 @@ export function LessonWorkspacePage({
               </div>
             </header>
 
-            {/* Explanatory Sections & Code Examples */}
             <div className="space-y-6">
               {lesson.sections.map((section, idx) => {
                 const key = `${lesson.id}-sec-${idx}`;
@@ -377,9 +380,7 @@ export function LessonWorkspacePage({
                           </span>
                           <button
                             type="button"
-                            onClick={() =>
-                              handleCopySnippet(key, section.codeExample!.code)
-                            }
+                            onClick={() => handleCopySnippet(key, section.codeExample!.code)}
                             className="inline-flex items-center gap-1 text-slate-300 hover:text-white transition-colors"
                           >
                             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
@@ -396,24 +397,35 @@ export function LessonWorkspacePage({
               })}
             </div>
 
-            {/* Interactive Visual Diagram */}
             {lesson.diagramType && <LessonDiagram type={lesson.diagramType} />}
 
-            {/* Knowledge Check & Practice Exercise Brief */}
             <ExerciseCard
               exercise={lesson.exercise}
               knowledgeCheck={lesson.knowledgeCheck}
             />
 
-            {/* Lesson Footer Controls */}
+            {lesson.keyTakeaways && lesson.keyTakeaways.length > 0 && (
+              <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+                <h3 className="font-display text-sm font-semibold text-[#172033] dark:text-slate-100">
+                  Key Takeaways
+                </h3>
+                <ul className="mt-2.5 space-y-1.5 text-sm text-[#64748B] dark:text-slate-300">
+                  {lesson.keyTakeaways.map((point, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-[#16A34A] mt-0.5 shrink-0" />
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             <footer className="border-t border-slate-200 dark:border-slate-800 pt-5 pb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={!previous}
-                  onClick={() =>
-                    previous && navigate(`/learn/${course.id}/${previous.id}`)
-                  }
+                  onClick={() => previous && navigate(`/learn/${course.id}/${previous.id}`)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-[#172033] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -422,9 +434,7 @@ export function LessonWorkspacePage({
 
                 <button
                   type="button"
-                  onClick={() =>
-                    toggleLessonCompleted(lesson.id, lesson.title, course.title)
-                  }
+                  onClick={() => toggleLessonCompleted(lesson.id, lesson.title, course.title)}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                     isCompleted
                       ? 'bg-[#16A34A]/10 text-[#16A34A] dark:bg-emerald-950/60 dark:text-emerald-400 border border-[#16A34A]/30'
@@ -480,9 +490,7 @@ export function LessonWorkspacePage({
             <div className="rounded-xl border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-xs text-emerald-950 dark:text-emerald-200 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" aria-hidden="true" />
-                <span className="font-medium">
-                  Exercise passed! Lesson marked as completed.
-                </span>
+                <span className="font-medium">Exercise passed! Lesson marked as completed.</span>
               </div>
               {next && (
                 <button
@@ -498,7 +506,7 @@ export function LessonWorkspacePage({
 
           {submissionBanner === 'failed' && (
             <div className="rounded-xl border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/30 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200">
-              Some test cases did not pass yet. Inspect the Test Results tab below for details.
+              Some test cases did not pass yet. Inspect the Tests tab below for details.
             </div>
           )}
 
@@ -513,6 +521,7 @@ export function LessonWorkspacePage({
             onReset={handleResetCode}
             onToggleHint={() => setHintVisible((prev) => !prev)}
             hintVisible={hintVisible}
+            isRunning={isRunning}
             fontSize={editorFontSize}
           />
 

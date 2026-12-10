@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Terminal, XCircle } from 'lucide-react';
+import { CheckCircle2, Eye, Terminal, XCircle } from 'lucide-react';
 import type { ExecutionResult } from '../types/codelab';
+
+export type TerminalTab = 'console' | 'tests' | 'preview';
 
 interface TerminalPanelProps {
   result: ExecutionResult | null;
-  activeTab?: 'console' | 'tests';
-  onTabChange?: (tab: 'console' | 'tests') => void;
+  activeTab?: TerminalTab;
+  onTabChange?: (tab: TerminalTab) => void;
 }
 
 export function TerminalPanel({
@@ -13,17 +15,18 @@ export function TerminalPanel({
   activeTab: controlledTab,
   onTabChange,
 }: TerminalPanelProps) {
-  const [internalTab, setInternalTab] = useState<'console' | 'tests'>('console');
+  const [internalTab, setInternalTab] = useState<TerminalTab>('console');
   const activeTab = controlledTab ?? internalTab;
   const setTab = onTabChange ?? setInternalTab;
 
   const passedCount = result?.testResults.filter((t) => t.passed).length ?? 0;
   const totalTests = result?.testResults.length ?? 0;
+  const hasPreview = Boolean(result?.htmlPreview);
 
   return (
     <div className="flex flex-col rounded-xl border border-slate-800 bg-[#0B1120] text-slate-200 overflow-hidden">
       {/* Header tabs */}
-      <div className="flex items-center justify-between gap-3 border-b border-slate-800 bg-[#11192C] px-3.5 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#11192C] px-3.5 py-2">
         <div className="flex items-center gap-1" role="tablist" aria-label="Output panels">
           <button
             type="button"
@@ -37,8 +40,26 @@ export function TerminalPanel({
             }`}
           >
             <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Console Output</span>
+            <span>Console</span>
           </button>
+
+          {hasPreview && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'preview'}
+              onClick={() => setTab('preview')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                activeTab === 'preview'
+                  ? 'bg-slate-800 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Preview</span>
+            </button>
+          )}
+
           <button
             type="button"
             role="tab"
@@ -50,7 +71,7 @@ export function TerminalPanel({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <span>Test Results</span>
+            <span>Tests</span>
             {result && totalTests > 0 && (
               <span
                 className={`font-mono text-[11px] ${
@@ -64,25 +85,38 @@ export function TerminalPanel({
         </div>
 
         <span className="text-[11px] text-slate-400 font-mono whitespace-nowrap">
-          Simulated sandbox
+          {result ? result.runtimeLabel : 'Ready'}
         </span>
       </div>
 
       {/* Output body */}
-      <div className="min-h-[160px] max-h-[240px] overflow-y-auto p-4 font-mono text-xs leading-relaxed custom-scrollbar">
+      <div className="min-h-[160px] max-h-[280px] overflow-y-auto p-4 font-mono text-xs leading-relaxed custom-scrollbar">
         {!result ? (
           <p className="text-slate-400">
-            Click <span className="text-slate-200 font-medium">Run Code</span> to inspect console output, or{' '}
-            <span className="text-slate-200 font-medium">Submit Answer</span> to evaluate test cases.
+            Click <span className="text-slate-200 font-medium">Run Code</span> to execute, or{' '}
+            <span className="text-slate-200 font-medium">Submit</span> to evaluate automated tests.
           </p>
+        ) : activeTab === 'preview' && result.htmlPreview ? (
+          <iframe
+            sandbox="allow-scripts"
+            srcDoc={result.htmlPreview}
+            title="Sandboxed HTML and CSS Preview"
+            className="w-full h-52 rounded-lg border border-slate-700 bg-white"
+          />
         ) : activeTab === 'console' ? (
           <div className="space-y-2">
             {result.stderr ? (
               <div className="rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2.5 text-red-300">
-                <p className="font-semibold">Execution Error</p>
+                <p className="font-semibold">
+                  {result.executionMode === 'remote-runtime-required'
+                    ? 'Compiler Backend Notice'
+                    : 'Execution Error'}
+                </p>
                 <p className="mt-1 whitespace-pre-wrap">{result.stderr}</p>
               </div>
-            ) : result.stdout.length > 0 ? (
+            ) : null}
+
+            {result.stdout.length > 0 ? (
               <div className="space-y-1 text-slate-100">
                 {result.stdout.map((line, idx) => (
                   <div key={idx} className="whitespace-pre-wrap">
@@ -92,11 +126,13 @@ export function TerminalPanel({
                 ))}
               </div>
             ) : (
-              <p className="text-slate-400">Program finished with no console output.</p>
+              !result.stderr && (
+                <p className="text-slate-400">Program finished with no console output.</p>
+              )
             )}
 
             <div className="pt-2 text-[11px] text-slate-500 tabular-nums">
-              Completed in {result.executionTimeMs}ms (prototype simulation)
+              {result.runtimeLabel} · {result.executionTimeMs}ms
             </div>
           </div>
         ) : (

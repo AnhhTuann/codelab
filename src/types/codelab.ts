@@ -1,14 +1,46 @@
 export type Difficulty = 'Beginner' | 'Intermediate' | 'Advanced';
 export type ChallengeDifficulty = 'Easy' | 'Medium' | 'Hard';
-export type ProgrammingLanguage = 'python' | 'javascript' | 'typescript' | 'html' | 'sql';
+export type ProgrammingLanguage =
+  | 'python'
+  | 'javascript'
+  | 'typescript'
+  | 'html'
+  | 'css'
+  | 'sql'
+  | 'c'
+  | 'cpp'
+  | 'java';
 
 export type CourseCategory =
-  | 'Web Development'
   | 'Programming Fundamentals'
+  | 'Web Development'
   | 'Frontend Development'
   | 'Backend Development'
   | 'Data Science'
-  | 'Computer Science';
+  | 'Computer Science'
+  | 'Developer Tools';
+
+export type ProjectCategory =
+  | 'Web Development'
+  | 'Frontend'
+  | 'Backend'
+  | 'Full Stack'
+  | 'Data Science'
+  | 'Mobile Development';
+
+export type ChallengeTopic =
+  | 'Variables'
+  | 'Data Types'
+  | 'Conditions'
+  | 'Loops'
+  | 'Functions'
+  | 'Arrays'
+  | 'Strings'
+  | 'Objects'
+  | 'Algorithms'
+  | 'Data Structures';
+
+export type LessonItemKind = 'lesson' | 'exercise' | 'quiz' | 'challenge';
 
 export interface KnowledgeCheck {
   question: string;
@@ -53,9 +85,11 @@ export interface Lesson {
   courseId: string;
   chapterId: string;
   title: string;
+  kind?: LessonItemKind;
   durationMinutes: number;
   objectives: string[];
   summary: string;
+  keyTakeaways?: string[];
   sections: LessonSection[];
   diagramType?: 'variables' | 'box-model' | 'component-tree' | 'sql-join' | 'event-loop' | 'git-flow';
   knowledgeCheck: KnowledgeCheck;
@@ -65,6 +99,7 @@ export interface Lesson {
 export interface Chapter {
   id: string;
   title: string;
+  moduleTitle?: string;
   description: string;
   lessons: Lesson[];
 }
@@ -82,12 +117,17 @@ export interface Course {
   };
   estimatedHours: number;
   lessonsCount: number;
+  enrollmentCount: number;
   popularityScore: number;
   publishedAt: string;
   coverImage?: string;
   coverTheme: 'indigo' | 'blue' | 'emerald' | 'slate' | 'violet' | 'amber';
   primaryLanguage: ProgrammingLanguage;
   objectives: string[];
+  prerequisites: string[];
+  skillsGained: string[];
+  relatedCourseIds?: string[];
+  projectIds?: string[];
   chapters: Chapter[];
 }
 
@@ -97,10 +137,14 @@ export interface PracticeChallenge {
   id: string;
   title: string;
   difficulty: ChallengeDifficulty;
+  topic: ChallengeTopic;
   category: string;
   languages: ProgrammingLanguage[];
   estimatedMinutes: number;
   description: string;
+  inputFormat: string;
+  outputFormat: string;
+  constraints: string[];
   examples: {
     input: string;
     output: string;
@@ -112,22 +156,63 @@ export interface PracticeChallenge {
   testCases: TestCase[];
 }
 
+export interface ExerciseSubmission {
+  id: string;
+  challengeId: string;
+  language: ProgrammingLanguage;
+  code: string;
+  passed: boolean;
+  passedCount: number;
+  totalCount: number;
+  executionTimeMs: number;
+  submittedAt: string;
+}
+
+export interface ProjectMilestone {
+  id: string;
+  title: string;
+  detail: string;
+  subtasks: string[];
+}
+
 export interface ProjectItem {
   id: string;
   title: string;
   description: string;
+  overview: string;
   skills: string[];
   difficulty: Difficulty;
   estimatedHours: number;
   coverImage?: string;
   theme: 'indigo' | 'blue' | 'emerald' | 'slate' | 'amber' | 'violet';
-  category: string;
-  milestones: {
-    id: string;
-    title: string;
-    detail: string;
-  }[];
+  category: ProjectCategory;
+  popularityScore: number;
+  publishedAt: string;
+  objectives: string[];
+  prerequisites: string[];
+  requirements: string[];
+  deliverables: string[];
+  resources: { label: string; courseId?: string; note: string }[];
+  starterCodeLanguage: ProgrammingLanguage;
+  starterCode: string;
+  milestones: ProjectMilestone[];
   starterRepoSummary: string;
+}
+
+export interface AchievementDefinition {
+  id: string;
+  title: string;
+  description: string;
+  category: 'Courses' | 'Practice' | 'Projects' | 'Consistency';
+  targetValue: number;
+  iconName: 'book' | 'code' | 'award' | 'flame' | 'folder' | 'check' | 'terminal' | 'layers';
+}
+
+export interface ComputedAchievement extends AchievementDefinition {
+  currentValue: number;
+  unlocked: boolean;
+  progressPercent: number;
+  unlockedAt?: string;
 }
 
 export interface LearningGoal {
@@ -162,12 +247,21 @@ export interface NotificationItem {
   read: boolean;
 }
 
+export type ExecutionMode =
+  | 'web-worker-js'
+  | 'sandboxed-iframe-preview'
+  | 'browser-educational-runner'
+  | 'remote-runtime-required';
+
 export interface ExecutionResult {
   success: boolean;
   stdout: string[];
   stderr: string | null;
   executionTimeMs: number;
+  executionMode: ExecutionMode;
+  runtimeLabel: string;
   isSimulated: boolean;
+  htmlPreview?: string;
   testResults: {
     id: string;
     label: string;

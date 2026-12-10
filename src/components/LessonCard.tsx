@@ -10,6 +10,13 @@ interface LessonCardProps {
   onOpen: (lesson: Lesson) => void;
 }
 
+const KIND_LABELS: Record<string, string> = {
+  lesson: 'Lesson',
+  exercise: 'Exercise',
+  quiz: 'Quiz',
+  challenge: 'Challenge',
+};
+
 export function LessonCard({
   lesson,
   completed,
@@ -17,6 +24,8 @@ export function LessonCard({
   indexNumber,
   onOpen,
 }: LessonCardProps) {
+  const kindLabel = KIND_LABELS[lesson.kind ?? 'lesson'] ?? 'Lesson';
+
   return (
     <button
       type="button"
@@ -39,7 +48,7 @@ export function LessonCard({
             {lesson.title}
           </p>
           <p className="text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
-            {lesson.durationMinutes} min · Interactive exercise
+            {kindLabel} · {lesson.durationMinutes} min
           </p>
         </div>
       </div>

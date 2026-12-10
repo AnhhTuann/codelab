@@ -7,11 +7,11 @@ import {
   FolderKanban,
   LayoutDashboard,
   Settings,
+  Shield,
   X,
 } from 'lucide-react';
 import { useLearning } from '../context/LearningContext';
 import { useRouter } from '../context/RouterContext';
-import { INITIAL_USER } from '../data/user';
 import { BrandLogo } from './BrandLogo';
 
 interface AppSidebarProps {
@@ -31,7 +31,7 @@ const NAV_ITEMS = [
 
 export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
   const { path, navigate } = useRouter();
-  const { userName, userRole } = useLearning();
+  const { userName, userRole, userAvatarUrl } = useLearning();
 
   const handleNav = (target: string) => {
     navigate(target);
@@ -59,6 +59,8 @@ export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
             const isActive =
               path === item.path ||
               (item.path === '/courses' && path.startsWith('/courses/')) ||
+              (item.path === '/practice' && path.startsWith('/practice/')) ||
+              (item.path === '/projects' && path.startsWith('/projects/')) ||
               (item.path === '/achievements' && path === '/profile');
 
             return (
@@ -81,6 +83,25 @@ export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
               </a>
             );
           })}
+
+          <div className="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800">
+            <a
+              href="/admin"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNav('/admin');
+              }}
+              aria-current={path === '/admin' ? 'page' : undefined}
+              className={`flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                path === '/admin'
+                  ? 'bg-[#635BFF]/10 text-[#635BFF] dark:bg-[#635BFF]/20 dark:text-indigo-300'
+                  : 'text-[#64748B] dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-[#172033] dark:hover:text-slate-100'
+              }`}
+            >
+              <Shield className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Content Admin</span>
+            </a>
+          </div>
         </nav>
       </div>
 
@@ -92,7 +113,7 @@ export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
           className="w-full flex items-center gap-3 rounded-lg p-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
         >
           <img
-            src={INITIAL_USER.avatarUrl}
+            src={userAvatarUrl}
             alt={userName}
             referrerPolicy="no-referrer"
             className="h-9 w-9 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
@@ -112,12 +133,10 @@ export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
 
   return (
     <>
-      {/* Desktop fixed sidebar */}
       <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-64">
         {navContent}
       </aside>
 
-      {/* Mobile slide-over drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
           <div

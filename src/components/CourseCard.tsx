@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, BookOpen, Clock } from 'lucide-react';
+import { ArrowRight, Bookmark, BookOpen, Clock, Users } from 'lucide-react';
 import type { Course } from '../types/codelab';
 import { CourseThumbnail } from './CourseThumbnail';
 import { DifficultyBadge } from './DifficultyBadge';
@@ -8,41 +8,71 @@ import { ProgressBar } from './ProgressBar';
 interface CourseCardProps {
   course: Course;
   enrolled?: boolean;
+  isSaved?: boolean;
   progressPercent?: number;
   completedLessons?: number;
   onOpenCourse: (courseId: string) => void;
   onPrimaryAction?: (course: Course) => void;
+  onToggleSave?: (courseId: string) => void;
+}
+
+function formatEnrollment(count: number): string {
+  if (count >= 1000) {
+    return `${(count / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  }
+  return String(count);
 }
 
 export function CourseCard({
   course,
   enrolled = false,
+  isSaved = false,
   progressPercent = 0,
   completedLessons = 0,
   onOpenCourse,
   onPrimaryAction,
+  onToggleSave,
 }: CourseCardProps) {
-  const totalLessons = course.chapters.reduce((sum, ch) => sum + ch.lessons.length, 0);
+  const totalLessons = course.chapters.reduce((sum, ch) => sum + ch.lessons.length, 0) || course.lessonsCount;
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-all duration-200 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm">
-      <button
-        type="button"
-        onClick={() => onOpenCourse(course.id)}
-        className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
-      >
-        <CourseThumbnail
-          title={course.title}
-          coverImage={course.coverImage}
-          theme={course.coverTheme}
-          codeLabel={course.primaryLanguage.toUpperCase()}
-          className="h-44 w-full"
-        />
-      </button>
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => onOpenCourse(course.id)}
+          className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
+        >
+          <CourseThumbnail
+            title={course.title}
+            coverImage={course.coverImage}
+            theme={course.coverTheme}
+            codeLabel={course.primaryLanguage.toUpperCase()}
+            className="h-44 w-full"
+          />
+        </button>
+        {onToggleSave && (
+          <button
+            type="button"
+            onClick={() => onToggleSave(course.id)}
+            aria-pressed={isSaved}
+            aria-label={isSaved ? `Remove ${course.title} from saved courses` : `Save ${course.title}`}
+            className={`absolute top-2.5 right-2.5 rounded-lg p-1.5 border backdrop-blur-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF] ${
+              isSaved
+                ? 'bg-[#635BFF] border-[#635BFF] text-white'
+                : 'bg-white/90 dark:bg-slate-900/90 border-slate-200 dark:border-slate-700 text-[#64748B] hover:text-[#635BFF]'
+            }`}
+          >
+            <Bookmark className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
+          </button>
+        )}
+      </div>
 
       <div className="flex flex-1 flex-col p-5">
         <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] dark:text-slate-400">
-          <span className="truncate font-medium">{course.category}</span>
+          <span className="truncate font-medium">
+            {course.category} · <span className="font-mono uppercase">{course.primaryLanguage}</span>
+          </span>
           <DifficultyBadge level={course.difficulty} />
         </div>
 
@@ -67,9 +97,12 @@ export function CourseCard({
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-            {course.estimatedHours}h est.
+            {course.estimatedHours}h
           </span>
-          <span>By {course.instructor.name}</span>
+          <span className="inline-flex items-center gap-1.5">
+            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+            {formatEnrollment(course.enrollmentCount)}
+          </span>
         </div>
 
         <div className="mt-auto pt-4 border-t border-slate-100 dark:border-slate-800/80">

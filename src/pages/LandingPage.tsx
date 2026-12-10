@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  Award,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   Code2,
   FolderKanban,
   Layers,
   Menu,
+  ShieldCheck,
   Terminal,
   X,
 } from 'lucide-react';
@@ -14,17 +17,80 @@ import { BrandLogo } from '../components/BrandLogo';
 import { CourseCard } from '../components/CourseCard';
 import { CourseThumbnail } from '../components/CourseThumbnail';
 import { DifficultyBadge } from '../components/DifficultyBadge';
+import { ProgressBar } from '../components/ProgressBar';
+import { useLearning } from '../context/LearningContext';
 import { useRouter } from '../context/RouterContext';
-import { COURSES } from '../data/courses';
-import { PROJECTS } from '../data/projects';
+
+const FAQ_ITEMS = [
+  {
+    q: 'Do I need to install Python, Node.js, or an IDE before starting?',
+    a: 'No. Every JavaScript, TypeScript, HTML, CSS, Python, and SQL lesson opens straight into CodeLab’s browser workspace with zero setup. JavaScript and TypeScript execute inside an isolated Web Worker sandbox, and HTML/CSS renders inside a sandboxed preview frame.',
+  },
+  {
+    q: 'How are coding exercises evaluated?',
+    a: 'When you click Submit Answer, your code is evaluated against structured test cases checking console output, return values, or HTML/CSS requirements, showing exact expected vs. actual results.',
+  },
+  {
+    q: 'Are projects guided or open-ended?',
+    a: 'Every project combines clear product specifications, starter code templates, linked review lessons, and interactive milestone checklists so you build real portfolio artifacts step by step.',
+  },
+  {
+    q: 'How does demo authentication and progress saving work?',
+    a: 'CodeLab persists all completed lessons, challenge submissions, project milestones, saved courses, and settings automatically in your browser’s localStorage with instant reset controls in Settings.',
+  },
+];
+
+const LEARNING_PATHS = [
+  {
+    title: 'Python & Data Foundations',
+    description: 'Master Python syntax, control flow, data structures, and relational SQL queries.',
+    coursesCount: 3,
+    targetCourseId: 'python-fundamentals',
+    accent: 'text-[#635BFF]',
+  },
+  {
+    title: 'Frontend Web Engineering',
+    description: 'Build semantic HTML/CSS layouts, interactive DOM interfaces, and modern React apps.',
+    coursesCount: 3,
+    targetCourseId: 'html-css-essentials',
+    accent: 'text-[#3B82F6]',
+  },
+  {
+    title: 'Full-Stack TypeScript & APIs',
+    description: 'Ship type-safe React applications, Next.js full-stack routes, and Node.js services.',
+    coursesCount: 4,
+    targetCourseId: 'typescript-fundamentals',
+    accent: 'text-[#16A34A]',
+  },
+  {
+    title: 'Computer Science & Systems',
+    description: 'Strengthen memory fundamentals in C/C++, Java OOP, data structures, and algorithms.',
+    coursesCount: 5,
+    targetCourseId: 'data-structures',
+    accent: 'text-[#172033]',
+  },
+];
 
 export function LandingPage() {
   const { navigate } = useRouter();
+  const { courses, projects, challenges, isAuthenticated } = useLearning();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
-  const featuredCourses = COURSES.slice(0, 4);
-  const featuredProjects = PROJECTS.slice(0, 3);
+  const preferredFeaturedIds = [
+    'python-fundamentals',
+    'html-css-essentials',
+    'javascript-fundamentals',
+    'nextjs-full-stack',
+  ];
+  const featuredCourses = [
+    ...preferredFeaturedIds
+      .map((id) => courses.find((c) => c.id === id))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c)),
+    ...courses.filter((c) => !preferredFeaturedIds.includes(c.id)),
+  ].slice(0, 4);
+  const featuredProjects = projects.slice(0, 3);
 
   const navLinks = [
     { label: 'Courses', path: '/courses' },
@@ -36,7 +102,7 @@ export function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#F8F9FC] text-[#172033]">
-      {/* Top Navigation Bar — 3-Zone Top Bar Contract */}
+      {/* 1. Navigation Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
           <BrandLogo onClick={() => navigate('/')} />
@@ -60,7 +126,14 @@ export function LandingPage() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => navigate('/login')}
+              className="hidden sm:inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-[#172033] hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              {isAuthenticated ? 'Account' : 'Sign In'}
+            </button>
             <button
               type="button"
               onClick={() => navigate('/dashboard')}
@@ -96,22 +169,34 @@ export function LandingPage() {
                 {item.label}
               </a>
             ))}
-            <button
-              type="button"
-              onClick={() => {
-                setMobileNavOpen(false);
-                navigate('/dashboard');
-              }}
-              className="mt-2 w-full rounded-lg bg-[#635BFF] px-4 py-2.5 text-sm font-semibold text-white"
-            >
-              Start Learning
-            </button>
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  navigate('/login');
+                }}
+                className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-[#172033]"
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  navigate('/dashboard');
+                }}
+                className="rounded-lg bg-[#635BFF] px-4 py-2.5 text-sm font-semibold text-white"
+              >
+                Start Learning
+              </button>
+            </div>
           </div>
         )}
       </header>
 
       <main>
-        {/* Hero Section */}
+        {/* 2. Hero Section */}
         <section className="border-b border-slate-200/80 bg-white">
           <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
             <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
@@ -126,7 +211,7 @@ export function LandingPage() {
                   Learn to Code. Build Your Future.
                 </h1>
                 <p className="max-w-xl text-base sm:text-lg text-[#64748B] leading-relaxed">
-                  Master modern software development through structured courses, live in-browser coding exercises, instant automated feedback, and real portfolio projects.
+                  Master software engineering through {courses.length} structured courses, live in-browser coding exercises, instant automated feedback, and {projects.length} real portfolio projects.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -148,11 +233,11 @@ export function LandingPage() {
                 </div>
 
                 <div className="pt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-slate-100 text-xs sm:text-sm text-[#64748B] tabular-nums">
-                  <span>8 structured courses</span>
+                  <span>{courses.length} structured courses</span>
                   <span aria-hidden="true">·</span>
-                  <span>In-browser code editor</span>
+                  <span>{challenges.length} coding challenges</span>
                   <span aria-hidden="true">·</span>
-                  <span>6 portfolio projects</span>
+                  <span>{projects.length} portfolio projects</span>
                 </div>
               </div>
 
@@ -184,15 +269,15 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Featured Courses */}
+        {/* 3. Featured Programming Courses */}
         <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
             <div>
               <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
-                Structured Programming Courses
+                Featured Programming Courses
               </h2>
               <p className="mt-2 text-sm sm:text-base text-[#64748B]">
-                Clear learning paths from core syntax to full-stack web engineering.
+                Clear learning paths from core syntax to full-stack web engineering and computer science.
               </p>
             </div>
             <button
@@ -200,7 +285,7 @@ export function LandingPage() {
               onClick={() => navigate('/courses')}
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#635BFF] hover:underline whitespace-nowrap"
             >
-              <span>Browse all 8 courses</span>
+              <span>Browse all {courses.length} courses</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
@@ -216,7 +301,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* How CodeLab Works: Learn -> Practice -> Build */}
+        {/* 4. How CodeLab Works */}
         <section className="border-y border-slate-200/80 bg-white">
           <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
             <div className="max-w-2xl mb-10">
@@ -224,7 +309,7 @@ export function LandingPage() {
                 How CodeLab Works
               </h2>
               <p className="mt-2 text-sm sm:text-base text-[#64748B]">
-                Every concept moves immediately from explanation into executable code and practical implementation.
+                Every concept moves directly from structured explanation into executable code and guided projects.
               </p>
             </div>
 
@@ -264,15 +349,24 @@ export function LandingPage() {
                   Practical Guided Projects
                 </h3>
                 <p className="mt-2 text-sm text-[#64748B] leading-relaxed">
-                  Apply multiple skills together by shipping dashboards, calculators, APIs, and responsive web applications.
+                  Apply multiple skills together by shipping dashboards, calculators, REST APIs, and responsive web applications.
                 </p>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Platform Features — Asymmetric Workspace Preview */}
+        {/* 5. Why Learn with CodeLab (Workspace Preview + Core Pillars) */}
         <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+          <div className="mb-10 max-w-2xl">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
+              Why Learn with CodeLab
+            </h2>
+            <p className="mt-2 text-sm sm:text-base text-[#64748B]">
+              Designed like a real developer workspace so you build lasting engineering habits from day one.
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-stretch">
             <div className="lg:col-span-7 rounded-2xl border border-slate-800 bg-[#0F172A] p-6 sm:p-8 text-slate-100 flex flex-col justify-between">
               <div>
@@ -286,17 +380,18 @@ export function LandingPage() {
                   </span>
                 </div>
                 <pre className="mt-5 overflow-x-auto font-mono text-xs sm:text-sm leading-6 text-slate-200">
-{`language = "Python"
-lessons = 12
+{`name = "Alex"
+age = 22
+favorite_language = "Python"
 
-print(f"Learning {language} with {lessons} lessons")`}
+print(f"{name} ({age}) is learning {favorite_language}")`}
                 </pre>
               </div>
 
               <div className="mt-6 rounded-lg border border-slate-800 bg-[#0B1120] p-4 font-mono text-xs">
                 <div className="text-slate-400">Console Output</div>
                 <div className="mt-1.5 text-emerald-300">
-                  $ Learning Python with 12 lessons
+                  $ Alex (22) is learning Python
                 </div>
               </div>
             </div>
@@ -308,7 +403,7 @@ print(f"Learning {language} with {lessons} lessons")`}
                   Zero-Setup Developer Workspace
                 </h3>
                 <p className="mt-1.5 text-sm text-[#64748B] leading-relaxed">
-                  Every lesson opens directly into a three-pane layout with curriculum navigation, rich technical reading, and a dark-mode editor with integrated test output.
+                  Every lesson opens into a three-pane layout with curriculum navigation, technical reading, and an integrated editor with sandboxed execution.
                 </p>
                 <button
                   type="button"
@@ -326,7 +421,7 @@ print(f"Learning {language} with {lessons} lessons")`}
                   Targeted Coding Challenges
                 </h3>
                 <p className="mt-1.5 text-sm text-[#64748B] leading-relaxed">
-                  Reinforce algorithms, string parsing, and data manipulation in the Practice Center with multi-language starter templates and instant verification.
+                  Reinforce algorithms, string parsing, and data structures across {challenges.length} curated problems with full submission history.
                 </p>
                 <button
                   type="button"
@@ -341,8 +436,53 @@ print(f"Learning {language} with {lessons} lessons")`}
           </div>
         </section>
 
-        {/* Featured Student Projects */}
+        {/* 6. Popular Learning Paths */}
         <section className="border-t border-slate-200/80 bg-white">
+          <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+              <div>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
+                  Popular Learning Paths
+                </h2>
+                <p className="mt-2 text-sm sm:text-base text-[#64748B]">
+                  Follow sequenced multi-course roadmaps tailored to your career or academic focus.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {LEARNING_PATHS.map((path) => (
+                <div
+                  key={path.title}
+                  className="rounded-xl border border-slate-200 bg-[#F8F9FC] p-5 flex flex-col justify-between"
+                >
+                  <div>
+                    <span className={`font-mono text-xs font-semibold ${path.accent}`}>
+                      {path.coursesCount} courses
+                    </span>
+                    <h3 className="mt-2 font-display text-base font-semibold text-[#172033]">
+                      {path.title}
+                    </h3>
+                    <p className="mt-1.5 text-sm text-[#64748B] leading-relaxed">
+                      {path.description}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/courses/${path.targetCourseId}`)}
+                    className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#635BFF] hover:underline"
+                  >
+                    <span>Start Path</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 7. Featured Student Projects */}
+        <section className="border-t border-slate-200/80 bg-[#F8F9FC]">
           <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
             <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
               <div>
@@ -358,7 +498,7 @@ print(f"Learning {language} with {lessons} lessons")`}
                 onClick={() => navigate('/projects')}
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#635BFF] hover:underline whitespace-nowrap"
               >
-                <span>View all projects</span>
+                <span>View all {projects.length} projects</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
@@ -367,7 +507,7 @@ print(f"Learning {language} with {lessons} lessons")`}
               {featuredProjects.map((project) => (
                 <article
                   key={project.id}
-                  className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-[#F8F9FC]"
+                  className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white"
                 >
                   <CourseThumbnail
                     title={project.title}
@@ -376,7 +516,7 @@ print(f"Learning {language} with {lessons} lessons")`}
                     codeLabel={project.category}
                     className="h-40 w-full"
                   />
-                  <div className="flex flex-1 flex-col p-5 bg-white">
+                  <div className="flex flex-1 flex-col p-5">
                     <div className="flex items-center justify-between gap-2 text-xs text-[#64748B]">
                       <span>{project.skills.join(' · ')}</span>
                       <DifficultyBadge level={project.difficulty} />
@@ -389,10 +529,10 @@ print(f"Learning {language} with {lessons} lessons")`}
                     </p>
                     <button
                       type="button"
-                      onClick={() => navigate('/projects')}
+                      onClick={() => navigate(`/projects/${project.id}`)}
                       className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#635BFF] hover:underline"
                     >
-                      <span>View Project Brief</span>
+                      <span>View Project Guide</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
@@ -402,7 +542,111 @@ print(f"Learning {language} with {lessons} lessons")`}
           </div>
         </section>
 
-        {/* Final CTA */}
+        {/* 8. Student Progress & Achievements Showcase */}
+        <section className="border-t border-slate-200/80 bg-white">
+          <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-center">
+              <div className="lg:col-span-5 space-y-4">
+                <span className="text-xs font-semibold text-[#635BFF]">
+                  Measurable Mastery
+                </span>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
+                  Track Real Progress Across Every Course and Project
+                </h2>
+                <p className="text-sm sm:text-base text-[#64748B] leading-relaxed">
+                  Monitor weekly study hours, lesson completion rates, coding challenge pass rates, and verified milestone certificates without distractions.
+                </p>
+                <div className="pt-2 flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/achievements')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-[#172033] hover:border-[#635BFF] transition-colors"
+                  >
+                    <Award className="h-4 w-4 text-[#635BFF]" />
+                    <span>View Achievements</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="rounded-xl border border-slate-200 bg-[#F8F9FC] p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#64748B]">Python Fundamentals</span>
+                    <ShieldCheck className="h-4 w-4 text-[#16A34A]" />
+                  </div>
+                  <ProgressBar value={75} label="3 of 4 core lessons completed" showPercentage />
+                  <p className="text-xs text-[#64748B]">
+                    Includes automated code verification and project milestones.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-[#F8F9FC] p-5 space-y-3">
+                  <span className="text-xs font-semibold text-[#64748B]">Achievement Milestones</span>
+                  <ul className="space-y-2 text-xs text-[#172033]">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" />
+                      <span>First Lesson Completed</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" />
+                      <span>First Coding Challenge Solved</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" />
+                      <span>Portfolio Project Shipped</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 9. FAQ Section */}
+        <section className="border-t border-slate-200/80 bg-[#F8F9FC]">
+          <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-8">
+            <div className="text-center mb-10">
+              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
+                Frequently Asked Questions
+              </h2>
+              <p className="mt-2 text-sm text-[#64748B]">
+                Everything you need to know about CodeLab’s interactive curriculum and browser workspace.
+              </p>
+            </div>
+
+            <div className="divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white overflow-hidden">
+              {FAQ_ITEMS.map((item, idx) => {
+                const isOpen = openFaqIndex === idx;
+                return (
+                  <div key={item.q}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                      aria-expanded={isOpen}
+                      className="w-full flex items-center justify-between gap-4 px-6 py-4 text-left hover:bg-slate-50 transition-colors"
+                    >
+                      <span className="font-display text-sm sm:text-base font-semibold text-[#172033]">
+                        {item.q}
+                      </span>
+                      <ChevronDown
+                        className={`h-4 w-4 text-[#64748B] shrink-0 transition-transform ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-6 pb-5 text-sm text-[#64748B] leading-relaxed">
+                        {item.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* 10. Final CTA */}
         <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
           <div className="rounded-2xl bg-[#172033] px-6 py-12 sm:px-12 sm:py-14 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div className="max-w-xl">
@@ -424,10 +668,10 @@ print(f"Learning {language} with {lessons} lessons")`}
               </button>
               <button
                 type="button"
-                onClick={() => navigate('/courses')}
+                onClick={() => navigate('/register')}
                 className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/70 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800 transition-colors whitespace-nowrap"
               >
-                <span>Explore Courses</span>
+                <span>Create Demo Account</span>
               </button>
             </div>
           </div>
@@ -448,6 +692,8 @@ print(f"Learning {language} with {lessons} lessons")`}
             <a href="/practice" onClick={(e) => { e.preventDefault(); navigate('/practice'); }} className="hover:text-[#172033]">Practice</a>
             <a href="/projects" onClick={(e) => { e.preventDefault(); navigate('/projects'); }} className="hover:text-[#172033]">Projects</a>
             <a href="/dashboard" onClick={(e) => { e.preventDefault(); navigate('/dashboard'); }} className="hover:text-[#172033]">Dashboard</a>
+            <a href="/login" onClick={(e) => { e.preventDefault(); navigate('/login'); }} className="hover:text-[#172033]">Sign In</a>
+            <a href="/admin" onClick={(e) => { e.preventDefault(); navigate('/admin'); }} className="hover:text-[#172033]">Content Admin</a>
           </nav>
           <p className="text-xs text-[#64748B]">
             © 2026 CodeLab. All rights reserved.

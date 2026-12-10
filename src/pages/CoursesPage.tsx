@@ -5,11 +5,15 @@ import { EmptyState } from '../components/EmptyState';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { SearchBar } from '../components/SearchBar';
 import { useLearning } from '../context/LearningContext';
+import { useToast } from '../context/ToastContext';
 import { useRouter } from '../context/RouterContext';
-import { COURSES } from '../data/courses';
-import { filterAndSortCourses, type CourseSortOption } from '../lib/filters';
+import {
+  filterAndSortCourses,
+  type CourseSortOption,
+  type DurationFilterOption,
+} from '../lib/filters';
 import { calculateCourseProgress, getCourseLessonsFlat } from '../lib/progress';
-import type { CourseCategory, Difficulty } from '../types/codelab';
+import type { CourseCategory, Difficulty, ProgrammingLanguage } from '../types/codelab';
 
 interface CoursesPageProps {
   enrolledOnly?: boolean;
@@ -23,6 +27,7 @@ const CATEGORIES: Array<CourseCategory | 'All'> = [
   'Backend Development',
   'Data Science',
   'Computer Science',
+  'Developer Tools',
 ];
 
 const DIFFICULTIES: Array<Difficulty | 'All'> = [
@@ -32,13 +37,34 @@ const DIFFICULTIES: Array<Difficulty | 'All'> = [
   'Advanced',
 ];
 
+const LANGUAGES: Array<{ label: string; value: ProgrammingLanguage | 'All' }> = [
+  { label: 'All Languages', value: 'All' },
+  { label: 'Python', value: 'python' },
+  { label: 'JavaScript', value: 'javascript' },
+  { label: 'TypeScript', value: 'typescript' },
+  { label: 'HTML / CSS', value: 'html' },
+  { label: 'SQL', value: 'sql' },
+  { label: 'C', value: 'c' },
+  { label: 'C++', value: 'cpp' },
+  { label: 'Java', value: 'java' },
+];
+
 export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
   const { navigate } = useRouter();
-  const { enrolledCourseIds, completedLessonIds } = useLearning();
+  const { showToast } = useToast();
+  const {
+    courses,
+    enrolledCourseIds,
+    savedCourseIds,
+    toggleSavedCourse,
+    completedLessonIds,
+  } = useLearning();
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<CourseCategory | 'All'>('All');
   const [difficulty, setDifficulty] = useState<Difficulty | 'All'>('All');
+  const [language, setLanguage] = useState<ProgrammingLanguage | 'All'>('All');
+  const [duration, setDuration] = useState<DurationFilterOption>('All');
   const [sort, setSort] = useState<CourseSortOption>('popular');
 
   useEffect(() => {
@@ -50,9 +76,9 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
   }, []);
 
   const baseCourses = useMemo(() => {
-    if (!enrolledOnly) return COURSES;
-    return COURSES.filter((c) => enrolledCourseIds.includes(c.id));
-  }, [enrolledOnly, enrolledCourseIds]);
+    if (!enrolledOnly) return courses;
+    return courses.filter((c) => enrolledCourseIds.includes(c.id));
+  }, [courses, enrolledOnly, enrolledCourseIds]);
 
   const filteredCourses = useMemo(
     () =>
@@ -60,16 +86,30 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
         query,
         category,
         difficulty,
+        language,
+        duration,
         sort,
+        completedLessonIds,
       }),
-    [baseCourses, query, category, difficulty, sort]
+    [baseCourses, query, category, difficulty, language, duration, sort, completedLessonIds]
   );
 
   const resetFilters = () => {
     setQuery('');
     setCategory('All');
     setDifficulty('All');
+    setLanguage('All');
+    setDuration('All');
     setSort('popular');
+  };
+
+  const handleToggleBookmark = (courseId: string) => {
+    const wasSaved = savedCourseIds.includes(courseId);
+    toggleSavedCourse(courseId);
+    showToast(
+      wasSaved ? 'Removed course from Saved list.' : 'Saved course to My Learning.',
+      'info'
+    );
   };
 
   return (
@@ -93,13 +133,13 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
         </div>
 
         {/* Search & Filter Controls */}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
           <SearchBar
             value={query}
             onChange={setQuery}
-            placeholder="Search courses, topics, or instructors..."
+            placeholder="Search courses, languages, or instructors..."
             label="Search courses"
-            className="md:col-span-5"
+            className="sm:col-span-2 lg:col-span-4"
           />
           <FilterDropdown
             label="Filter by category"
@@ -109,7 +149,14 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
               label: c === 'All' ? 'All Categories' : c,
               value: c,
             }))}
-            className="md:col-span-3"
+            className="lg:col-span-2"
+          />
+          <FilterDropdown
+            label="Filter by language"
+            value={language}
+            onChange={(val) => setLanguage(val as ProgrammingLanguage | 'All')}
+            options={LANGUAGES}
+            className="lg:col-span-2"
           />
           <FilterDropdown
             label="Filter by difficulty"
@@ -119,18 +166,31 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
               label: d === 'All' ? 'All Levels' : d,
               value: d,
             }))}
-            className="md:col-span-2"
+            className="lg:col-span-1"
+          />
+          <FilterDropdown
+            label="Filter by duration"
+            value={duration}
+            onChange={(val) => setDuration(val as DurationFilterOption)}
+            options={[
+              { label: 'Any Length', value: 'All' },
+              { label: 'Under 5h', value: 'short' },
+              { label: '5–8 hours', value: 'medium' },
+              { label: '8+ hours', value: 'long' },
+            ]}
+            className="lg:col-span-1"
           />
           <FilterDropdown
             label="Sort courses"
             value={sort}
             onChange={(val) => setSort(val as CourseSortOption)}
             options={[
-              { label: 'Most Popular', value: 'popular' },
-              { label: 'Newest First', value: 'newest' },
-              { label: 'Shortest First', value: 'duration' },
+              { label: 'Popular', value: 'popular' },
+              { label: 'Newest', value: 'newest' },
+              { label: 'Shortest', value: 'duration' },
+              { label: 'Progress', value: 'progress' },
             ]}
-            className="md:col-span-2"
+            className="lg:col-span-2"
           />
         </div>
 
@@ -138,7 +198,7 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
         {filteredCourses.length === 0 ? (
           <EmptyState
             title="No matching courses found"
-            description="Try adjusting your search keywords or clearing category and difficulty filters."
+            description="Try adjusting your search keywords or clearing category, language, and duration filters."
             actionLabel="Reset Filters"
             onAction={resetFilters}
           />
@@ -146,6 +206,7 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {filteredCourses.map((course) => {
               const isEnrolled = enrolledCourseIds.includes(course.id);
+              const isSaved = savedCourseIds.includes(course.id);
               const prog = calculateCourseProgress(course, completedLessonIds);
               const lessons = getCourseLessonsFlat(course);
               const nextLesson =
@@ -156,6 +217,8 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
                   key={course.id}
                   course={course}
                   enrolled={isEnrolled}
+                  isSaved={isSaved}
+                  onToggleSave={handleToggleBookmark}
                   progressPercent={prog.percentage}
                   completedLessons={prog.completedCount}
                   onOpenCourse={(id) => navigate(`/courses/${id}`)}

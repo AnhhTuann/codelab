@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import type { Course } from '../types/codelab';
 
 interface CourseThumbnailProps {
@@ -59,6 +59,7 @@ export function CourseThumbnail({
   className = 'h-40 w-full',
 }: CourseThumbnailProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const patternId = useId();
   const style = THEME_STYLES[theme] ?? THEME_STYLES.indigo;
 
   if (coverImage && !imgFailed) {
@@ -87,11 +88,11 @@ export function CourseThumbnail({
         aria-hidden="true"
       >
         <defs>
-          <pattern id={`grid-${theme}`} width="24" height="24" patternUnits="userSpaceOnUse">
+          <pattern id={patternId} width="24" height="24" patternUnits="userSpaceOnUse">
             <path d="M 24 0 L 0 0 0 24" className={style.grid} strokeWidth="1" />
           </pattern>
         </defs>
-        <rect width="320" height="180" fill={`url(#grid-${theme})`} />
+        <rect width="320" height="180" fill={`url(#${patternId})`} />
         <rect
           x="52"
           y="36"
