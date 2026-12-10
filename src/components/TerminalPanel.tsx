@@ -1,0 +1,167 @@
+import React, { useState } from 'react';
+import { CheckCircle2, Terminal, XCircle } from 'lucide-react';
+import type { ExecutionResult } from '../types/codelab';
+
+interface TerminalPanelProps {
+  result: ExecutionResult | null;
+  activeTab?: 'console' | 'tests';
+  onTabChange?: (tab: 'console' | 'tests') => void;
+}
+
+export function TerminalPanel({
+  result,
+  activeTab: controlledTab,
+  onTabChange,
+}: TerminalPanelProps) {
+  const [internalTab, setInternalTab] = useState<'console' | 'tests'>('console');
+  const activeTab = controlledTab ?? internalTab;
+  const setTab = onTabChange ?? setInternalTab;
+
+  const passedCount = result?.testResults.filter((t) => t.passed).length ?? 0;
+  const totalTests = result?.testResults.length ?? 0;
+
+  return (
+    <div className="flex flex-col rounded-xl border border-slate-800 bg-[#0B1120] text-slate-200 overflow-hidden">
+      {/* Header tabs */}
+      <div className="flex items-center justify-between gap-3 border-b border-slate-800 bg-[#11192C] px-3.5 py-2">
+        <div className="flex items-center gap-1" role="tablist" aria-label="Output panels">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'console'}
+            onClick={() => setTab('console')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+              activeTab === 'console'
+                ? 'bg-slate-800 text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Console Output</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'tests'}
+            onClick={() => setTab('tests')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
+              activeTab === 'tests'
+                ? 'bg-slate-800 text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>Test Results</span>
+            {result && totalTests > 0 && (
+              <span
+                className={`font-mono text-[11px] ${
+                  passedCount === totalTests ? 'text-emerald-400' : 'text-amber-400'
+                }`}
+              >
+                {passedCount}/{totalTests}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <span className="text-[11px] text-slate-400 font-mono whitespace-nowrap">
+          Simulated sandbox
+        </span>
+      </div>
+
+      {/* Output body */}
+      <div className="min-h-[160px] max-h-[240px] overflow-y-auto p-4 font-mono text-xs leading-relaxed custom-scrollbar">
+        {!result ? (
+          <p className="text-slate-400">
+            Click <span className="text-slate-200 font-medium">Run Code</span> to inspect console output, or{' '}
+            <span className="text-slate-200 font-medium">Submit Answer</span> to evaluate test cases.
+          </p>
+        ) : activeTab === 'console' ? (
+          <div className="space-y-2">
+            {result.stderr ? (
+              <div className="rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2.5 text-red-300">
+                <p className="font-semibold">Execution Error</p>
+                <p className="mt-1 whitespace-pre-wrap">{result.stderr}</p>
+              </div>
+            ) : result.stdout.length > 0 ? (
+              <div className="space-y-1 text-slate-100">
+                {result.stdout.map((line, idx) => (
+                  <div key={idx} className="whitespace-pre-wrap">
+                    <span className="text-slate-500 select-none mr-2">$</span>
+                    {line}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-slate-400">Program finished with no console output.</p>
+            )}
+
+            <div className="pt-2 text-[11px] text-slate-500 tabular-nums">
+              Completed in {result.executionTimeMs}ms (prototype simulation)
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {result.testResults.length === 0 ? (
+              <p className="text-slate-400">No automated test cases attached to this snippet.</p>
+            ) : (
+              <>
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs font-sans font-medium flex items-center gap-2 ${
+                    result.success
+                      ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300'
+                      : 'border-amber-500/30 bg-amber-950/30 text-amber-300'
+                  }`}
+                >
+                  {result.success ? (
+                    <>
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                      <span>All {totalTests} test checks passed.</span>
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="h-4 w-4 text-amber-400 shrink-0" aria-hidden="true" />
+                      <span>
+                        {passedCount} of {totalTests} checks passed. Review expected values below.
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                {result.testResults.map((tc) => (
+                  <div
+                    key={tc.id}
+                    className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-sans text-xs font-medium text-slate-100">
+                        {tc.label}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                          tc.passed ? 'text-emerald-400' : 'text-red-400'
+                        }`}
+                      >
+                        {tc.passed ? (
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {tc.passed ? 'Passed' : 'Failed'}
+                      </span>
+                    </div>
+                    {!tc.passed && (
+                      <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-400">
+                        <div>Expected: <span className="text-emerald-300">{tc.expected}</span></div>
+                        <div>Actual: <span className="text-red-300">{tc.actual}</span></div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
