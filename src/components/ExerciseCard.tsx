@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { CheckCircle2, Code2, HelpCircle, XCircle } from 'lucide-react';
 import type { KnowledgeCheck, LessonExercise } from '../types/codelab';
 

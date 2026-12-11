@@ -1,6 +1,49 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { Check, Copy, Lightbulb, Loader2, Play, RotateCcw, Send } from 'lucide-react';
-import type { ProgrammingLanguage } from '../types/codelab';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  completionKeymap,
+} from '@codemirror/autocomplete';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { cpp } from '@codemirror/lang-cpp';
+import { css } from '@codemirror/lang-css';
+import { html } from '@codemirror/lang-html';
+import { java } from '@codemirror/lang-java';
+import { javascript } from '@codemirror/lang-javascript';
+import { python } from '@codemirror/lang-python';
+import { sql } from '@codemirror/lang-sql';
+import {
+  bracketMatching,
+  indentOnInput,
+  indentUnit,
+  syntaxHighlighting,
+  defaultHighlightStyle,
+} from '@codemirror/language';
+import { lintGutter, setDiagnostics, type Diagnostic } from '@codemirror/lint';
+import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
+import { oneDark } from '@codemirror/theme-one-dark';
+import {
+  drawSelection,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+} from '@codemirror/view';
+import {
+  AlignLeft,
+  Check,
+  Copy,
+  Lightbulb,
+  Loader2,
+  Play,
+  RotateCcw,
+  Search,
+  Send,
+} from 'lucide-react';
+import type { CodeDiagnostic, ProgrammingLanguage } from '../types/codelab';
 
 interface CodeEditorProps {
   code: string;
@@ -16,6 +59,19 @@ interface CodeEditorProps {
   isRunning?: boolean;
   fontSize?: number;
   submitLabel?: string;
+  diagnostics?: CodeDiagnostic[];
+  labels?: {
+    hint?: string;
+    hideHint?: string;
+    search?: string;
+    format?: string;
+    copy?: string;
+    copied?: string;
+    reset?: string;
+    runCode?: string;
+    running?: string;
+    linesShortcut?: string;
+  };
 }
 
 const LANGUAGE_LABELS: Record<ProgrammingLanguage, string> = {
@@ -30,57 +86,119 @@ const LANGUAGE_LABELS: Record<ProgrammingLanguage, string> = {
   java: 'Java',
 };
 
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+function getLanguageExtension(language: ProgrammingLanguage): Extension {
+  switch (language) {
+    case 'python':
+      return python();
+    case 'javascript':
+      return javascript();
+    case 'typescript':
+      return javascript({ typescript: true });
+    case 'html':
+      return html();
+    case 'css':
+      return css();
+    case 'sql':
+      return sql();
+    case 'c':
+    case 'cpp':
+      return cpp();
+    case 'java':
+      return java();
+    default:
+      return javascript();
+  }
 }
 
-function highlightCode(code: string, language: ProgrammingLanguage): string {
-  const escaped = escapeHtml(code);
-
-  const commentPattern =
-    language === 'python'
-      ? '#[^\\n]*'
-      : language === 'sql'
-      ? '--[^\\n]*'
-      : language === 'html'
-      ? '&lt;!--[\\s\\S]*?--&gt;'
-      : language === 'css'
-      ? '\\/\\*[\\s\\S]*?\\*\\/'
-      : '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/';
-
-  const kwWords =
-    language === 'python'
-      ? 'def|return|for|in|range|if|elif|else|print|True|False|None|and|or|not|len|import|from|class|while'
-      : language === 'sql'
-      ? 'SELECT|FROM|WHERE|INNER|JOIN|ON|LEFT|RIGHT|GROUP|BY|ORDER|LIMIT|AS|AND|OR|COUNT|SUM|AVG|select|from|where|inner|join|on|group|by|order|limit'
-      : language === 'html'
-      ? '&lt;\\/?[a-zA-Z0-9-]+|&gt;'
-      : language === 'css'
-      ? 'display|grid|flex|color|background|padding|margin|border|font-family|grid-template-columns|gap|border-radius'
-      : language === 'c' || language === 'cpp'
-      ? 'include|int|void|char|double|float|bool|return|if|else|for|while|printf|cout|cin|std|vector|string|using|namespace|const'
-      : language === 'java'
-      ? 'public|private|class|static|void|int|String|boolean|double|return|if|else|for|while|new|System|out|println|import'
-      : 'function|const|let|var|return|if|else|for|while|try|catch|interface|type|export|import|from|true|false|null|undefined|typeof|async|await';
-
-  const masterRegex = new RegExp(
-    `(${commentPattern})|(\`[^\`]*\`|"(?:\\\\.|[^"])*"|'(?:\\\\.|[^'])*')|\\b(${kwWords})\\b|\\b(\\d+(?:\\.\\d+)?)\\b`,
-    'g'
+function buildFontTheme(fontSize: number): Extension {
+  return EditorView.theme(
+    {
+      '&': {
+        backgroundColor: '#0F172A',
+        color: '#F1F5F9',
+        fontSize: `${fontSize}px`,
+        fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        height: '100%',
+      },
+      '.cm-scroller': {
+        overflow: 'auto',
+        lineHeight: '1.6',
+        fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+      },
+      '.cm-content': {
+        padding: '14px 0',
+        caretColor: '#FFFFFF',
+      },
+      '.cm-gutters': {
+        backgroundColor: '#0B1120',
+        color: '#64748B',
+        borderRight: '1px solid rgba(30, 41, 59, 0.9)',
+        paddingRight: '4px',
+      },
+      '.cm-activeLineGutter': {
+        backgroundColor: '#131C31',
+        color: '#E2E8F0',
+      },
+      '.cm-activeLine': {
+        backgroundColor: 'rgba(99, 91, 255, 0.08)',
+      },
+      '&.cm-focused .cm-selectionBackground, ::selection': {
+        backgroundColor: 'rgba(99, 91, 255, 0.28)',
+      },
+      '.cm-panels': {
+        backgroundColor: '#131C31',
+        color: '#E2E8F0',
+        borderBottom: '1px solid #1E293B',
+      },
+      '.cm-textfield': {
+        backgroundColor: '#0B1120',
+        color: '#F8FAFC',
+        border: '1px solid #334155',
+        borderRadius: '6px',
+      },
+      '.cm-button': {
+        backgroundImage: 'none',
+        backgroundColor: '#1E293B',
+        color: '#F8FAFC',
+        border: '1px solid #334155',
+        borderRadius: '6px',
+      },
+    },
+    { dark: true }
   );
+}
 
-  return escaped.replace(
-    masterRegex,
-    (match, comment, str, kw, num) => {
-      if (comment) return `<span class="text-slate-500 italic">${comment}</span>`;
-      if (str) return `<span class="text-emerald-300">${str}</span>`;
-      if (kw) return `<span class="text-indigo-300 font-medium">${kw}</span>`;
-      if (num) return `<span class="text-amber-300">${num}</span>`;
-      return match;
+function formatBraceOrIndentCode(source: string, language: ProgrammingLanguage): string {
+  const normalized = source.replace(/\r\n/g, '\n');
+  const lines = normalized.split('\n').map((l) => l.replace(/\s+$/g, ''));
+
+  if (language === 'python') {
+    return lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
+  }
+
+  let indentLevel = 0;
+  const formatted: string[] = [];
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      formatted.push('');
+      continue;
     }
-  );
+    if (/^[}\])]/.test(trimmed) || /^<\//.test(trimmed)) {
+      indentLevel = Math.max(0, indentLevel - 1);
+    }
+    formatted.push(`${'  '.repeat(indentLevel)}${trimmed}`);
+    if (
+      /\{$/.test(trimmed) ||
+      (/<([a-zA-Z0-9-]+)[^>]*>$/.test(trimmed) &&
+        !/<\//.test(trimmed) &&
+        !/\/>$/.test(trimmed) &&
+        !/^<(meta|link|img|input|br|hr)\b/i.test(trimmed))
+    ) {
+      indentLevel += 1;
+    }
+  }
+  return formatted.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
 }
 
 export function CodeEditor({
@@ -97,24 +215,141 @@ export function CodeEditor({
   isRunning = false,
   fontSize = 14,
   submitLabel = 'Submit Answer',
+  diagnostics = [],
+  labels,
 }: CodeEditorProps) {
-  const preRef = useRef<HTMLPreElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const languageCompartment = useRef(new Compartment());
+  const themeCompartment = useRef(new Compartment());
+
+  const onChangeRef = useRef(onChange);
+  const onRunRef = useRef(onRun);
+  const isRunningRef = useRef(isRunning);
+  onChangeRef.current = onChange;
+  onRunRef.current = onRun;
+  isRunningRef.current = isRunning;
+
   const [copied, setCopied] = useState(false);
 
-  const lines = useMemo(() => {
-    const split = code.split('\n');
-    return split.length > 0 ? split : [''];
+  const lineCount = useMemo(() => {
+    const count = code.split('\n').length;
+    return count > 0 ? count : 1;
   }, [code]);
 
-  const highlighted = useMemo(() => highlightCode(code, language), [code, language]);
+  useEffect(() => {
+    if (!hostRef.current) return;
 
-  const handleScroll = () => {
-    if (preRef.current && textareaRef.current) {
-      preRef.current.scrollTop = textareaRef.current.scrollTop;
-      preRef.current.scrollLeft = textareaRef.current.scrollLeft;
+    const runShortcut = keymap.of([
+      {
+        key: 'Mod-Enter',
+        run: () => {
+          if (!isRunningRef.current) {
+            onRunRef.current();
+          }
+          return true;
+        },
+      },
+    ]);
+
+    const state = EditorState.create({
+      doc: code,
+      extensions: [
+        lineNumbers(),
+        highlightActiveLineGutter(),
+        history(),
+        drawSelection(),
+        EditorState.allowMultipleSelections.of(true),
+        indentOnInput(),
+        indentUnit.of('  '),
+        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        bracketMatching(),
+        closeBrackets(),
+        autocompletion(),
+        highlightActiveLine(),
+        highlightSelectionMatches(),
+        search({ top: true }),
+        lintGutter(),
+        oneDark,
+        themeCompartment.current.of(buildFontTheme(fontSize)),
+        languageCompartment.current.of(getLanguageExtension(language)),
+        runShortcut,
+        keymap.of([
+          indentWithTab,
+          ...closeBracketsKeymap,
+          ...defaultKeymap,
+          ...searchKeymap,
+          ...historyKeymap,
+          ...completionKeymap,
+        ]),
+        EditorView.contentAttributes.of({ 'aria-label': 'Code editor' }),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) {
+            onChangeRef.current(update.state.doc.toString());
+          }
+        }),
+      ],
+    });
+
+    const view = new EditorView({
+      state,
+      parent: hostRef.current,
+    });
+    viewRef.current = view;
+
+    return () => {
+      view.destroy();
+      viewRef.current = null;
+    };
+  }, []);
+
+  // Sync external code resets or starter switches without resetting cursor during normal typing
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const current = view.state.doc.toString();
+    if (current !== code) {
+      view.dispatch({
+        changes: { from: 0, to: current.length, insert: code },
+      });
     }
-  };
+  }, [code]);
+
+  // Update language extension cleanly via compartment
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: languageCompartment.current.reconfigure(getLanguageExtension(language)),
+    });
+  }, [language]);
+
+  // Update font size cleanly via compartment
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: themeCompartment.current.reconfigure(buildFontTheme(fontSize)),
+    });
+  }, [fontSize]);
+
+  // Apply lint diagnostics from runtime or compiler errors
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const doc = view.state.doc;
+    const cmDiagnostics: Diagnostic[] = diagnostics.map((d) => {
+      const targetLine = Math.min(Math.max(1, d.line ?? 1), doc.lines);
+      const lineObj = doc.line(targetLine);
+      return {
+        from: lineObj.from,
+        to: Math.max(lineObj.from, lineObj.to),
+        severity: d.severity,
+        message: d.message,
+      };
+    });
+    view.dispatch(setDiagnostics(view.state, cmDiagnostics));
+  }, [diagnostics]);
 
   const handleCopy = () => {
     navigator.clipboard?.writeText(code).catch(() => {});
@@ -122,26 +357,16 @@ export function CodeEditor({
     window.setTimeout(() => setCopied(false), 1500);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-      e.preventDefault();
-      if (!isRunning) onRun();
-      return;
-    }
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const target = e.currentTarget;
-      const start = target.selectionStart;
-      const end = target.selectionEnd;
-      const nextValue = code.slice(0, start) + '  ' + code.slice(end);
-      onChange(nextValue);
-      requestAnimationFrame(() => {
-        if (textareaRef.current) {
-          textareaRef.current.selectionStart = start + 2;
-          textareaRef.current.selectionEnd = start + 2;
-        }
-      });
-    }
+  const handleSearch = () => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.focus();
+    openSearchPanel(view);
+  };
+
+  const handleFormat = () => {
+    const formatted = formatBraceOrIndentCode(code, language);
+    onChange(formatted);
   };
 
   const langs = availableLanguages && availableLanguages.length > 0 ? availableLanguages : [language];
@@ -171,7 +396,7 @@ export function CodeEditor({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           {onToggleHint && (
             <button
               type="button"
@@ -184,73 +409,62 @@ export function CodeEditor({
               }`}
             >
               <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{hintVisible ? 'Hide Hint' : 'Hint'}</span>
+              <span>{hintVisible ? labels?.hideHint ?? 'Hide Hint' : labels?.hint ?? 'Hint'}</span>
             </button>
           )}
           <button
             type="button"
+            onClick={handleSearch}
+            title="Find in code (Ctrl/Cmd+F)"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
+          >
+            <Search className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">{labels?.search ?? 'Find'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleFormat}
+            title="Format code"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
+          >
+            <AlignLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">{labels?.format ?? 'Format'}</span>
+          </button>
+          <button
+            type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
           >
             {copied ? (
               <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
             ) : (
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span>{copied ? 'Copied' : 'Copy'}</span>
+            <span>{copied ? labels?.copied ?? 'Copied' : labels?.copy ?? 'Copy'}</span>
           </button>
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Reset</span>
+            <span>{labels?.reset ?? 'Reset'}</span>
           </button>
         </div>
       </div>
 
-      {/* Code Editing Area */}
-      <div className="relative flex min-h-[260px] max-h-[380px] flex-1 overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="select-none border-r border-slate-800/80 bg-[#0B1120] py-4 pl-3 pr-3 text-right font-mono tabular-nums text-slate-500"
-          style={{ fontSize: `${fontSize}px`, lineHeight: '1.6' }}
-        >
-          {lines.map((_, idx) => (
-            <div key={idx}>{idx + 1}</div>
-          ))}
-        </div>
-
-        <div className="relative flex-1 overflow-hidden">
-          <pre
-            ref={preRef}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre p-4 font-mono text-slate-100"
-            style={{ fontSize: `${fontSize}px`, lineHeight: '1.6' }}
-            dangerouslySetInnerHTML={{ __html: highlighted + '\n' }}
-          />
-          <textarea
-            ref={textareaRef}
-            value={code}
-            onChange={(e) => onChange(e.target.value)}
-            onScroll={handleScroll}
-            onKeyDown={handleKeyDown}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoComplete="off"
-            autoCorrect="off"
-            aria-label="Code editor"
-            className="relative z-10 h-full w-full resize-none overflow-auto bg-transparent p-4 font-mono text-transparent caret-white focus:outline-none custom-scrollbar whitespace-pre"
-            style={{ fontSize: `${fontSize}px`, lineHeight: '1.6' }}
-          />
-        </div>
-      </div>
+      {/* CodeMirror 6 Editing Surface */}
+      <div
+        ref={hostRef}
+        data-testid="codemirror-editor"
+        className="min-h-[260px] max-h-[400px] overflow-hidden bg-[#0F172A]"
+        style={{ height: '300px' }}
+      />
 
       {/* Bottom Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-[#131C31] px-3.5 py-2.5">
         <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-          {lines.length} lines · Ctrl/Cmd+Enter to run
+          {lineCount} {labels?.linesShortcut ?? 'lines · Ctrl/Cmd+Enter run · Ctrl/Cmd+F find'}
         </span>
         <div className="flex items-center gap-2">
           <button
@@ -264,7 +478,7 @@ export function CodeEditor({
             ) : (
               <Play className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span>{isRunning ? 'Running...' : 'Run Code'}</span>
+            <span>{isRunning ? labels?.running ?? 'Running...' : labels?.runCode ?? 'Run Code'}</span>
           </button>
           {onSubmit && (
             <button

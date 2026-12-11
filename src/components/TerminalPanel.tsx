@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { CheckCircle2, Eye, Terminal, XCircle } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, CheckCircle2, Eye, Terminal, XCircle } from 'lucide-react';
 import type { ExecutionResult } from '../types/codelab';
 
 export type TerminalTab = 'console' | 'tests' | 'preview';
@@ -22,6 +22,17 @@ export function TerminalPanel({
   const passedCount = result?.testResults.filter((t) => t.passed).length ?? 0;
   const totalTests = result?.testResults.length ?? 0;
   const hasPreview = Boolean(result?.htmlPreview);
+
+  const errorBannerTitle =
+    result?.executionMode === 'remote-runtime-required'
+      ? 'Remote Compiler Required'
+      : result?.errorType === 'compilation'
+      ? 'Compilation Error'
+      : result?.errorType === 'timeout'
+      ? 'Execution Timeout'
+      : result?.errorType === 'validation'
+      ? 'Input Validation'
+      : 'Execution Error';
 
   return (
     <div className="flex flex-col rounded-xl border border-slate-800 bg-[#0B1120] text-slate-200 overflow-hidden">
@@ -90,7 +101,7 @@ export function TerminalPanel({
       </div>
 
       {/* Output body */}
-      <div className="min-h-[160px] max-h-[280px] overflow-y-auto p-4 font-mono text-xs leading-relaxed custom-scrollbar">
+      <div className="min-h-[160px] max-h-[290px] overflow-y-auto p-4 font-mono text-xs leading-relaxed custom-scrollbar">
         {!result ? (
           <p className="text-slate-400">
             Click <span className="text-slate-200 font-medium">Run Code</span> to execute, or{' '}
@@ -98,25 +109,55 @@ export function TerminalPanel({
           </p>
         ) : activeTab === 'preview' && result.htmlPreview ? (
           <iframe
-            sandbox="allow-scripts"
+            sandbox=""
             srcDoc={result.htmlPreview}
-            title="Sandboxed HTML and CSS Preview"
+            title="Sandboxed HTML and CSS Preview (Scripts Disabled)"
             className="w-full h-52 rounded-lg border border-slate-700 bg-white"
           />
         ) : activeTab === 'console' ? (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {result.stderr ? (
-              <div className="rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2.5 text-red-300">
-                <p className="font-semibold">
-                  {result.executionMode === 'remote-runtime-required'
-                    ? 'Compiler Backend Notice'
-                    : 'Execution Error'}
+              <div
+                className={`rounded-lg border px-3 py-2.5 ${
+                  result.executionMode === 'remote-runtime-required'
+                    ? 'border-amber-500/30 bg-amber-950/30 text-amber-200'
+                    : 'border-red-500/30 bg-red-950/40 text-red-300'
+                }`}
+              >
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{errorBannerTitle}</span>
                 </p>
                 <p className="mt-1 whitespace-pre-wrap">{result.stderr}</p>
               </div>
             ) : null}
 
-            {result.stdout.length > 0 ? (
+            {result.sqlResult && result.sqlResult.columns.length > 0 ? (
+              <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-900/70">
+                <table className="w-full text-left text-[11px]">
+                  <thead className="border-b border-slate-800 bg-slate-900 text-slate-300">
+                    <tr>
+                      {result.sqlResult.columns.map((col) => (
+                        <th key={col} className="px-3 py-1.5 font-semibold">
+                          {col}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/70 text-slate-200">
+                    {result.sqlResult.rows.map((row, rIdx) => (
+                      <tr key={rIdx}>
+                        {row.map((cell, cIdx) => (
+                          <td key={cIdx} className="px-3 py-1.5 whitespace-nowrap">
+                            {cell === null ? <span className="text-slate-500">NULL</span> : String(cell)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : result.stdout.length > 0 ? (
               <div className="space-y-1 text-slate-100">
                 {result.stdout.map((line, idx) => (
                   <div key={idx} className="whitespace-pre-wrap">
@@ -131,7 +172,13 @@ export function TerminalPanel({
               )
             )}
 
-            <div className="pt-2 text-[11px] text-slate-500 tabular-nums">
+            {result.truncated && (
+              <p className="text-[11px] text-amber-400">
+                Output truncated to sandbox limits.
+              </p>
+            )}
+
+            <div className="pt-1 text-[11px] text-slate-500 tabular-nums">
               {result.runtimeLabel} · {result.executionTimeMs}ms
             </div>
           </div>
@@ -151,13 +198,16 @@ export function TerminalPanel({
                   {result.success ? (
                     <>
                       <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                      <span>All {totalTests} test checks passed.</span>
+                      <span>
+                        Passed {passedCount}/{totalTests} checks · Failed 0/{totalTests}.
+                      </span>
                     </>
                   ) : (
                     <>
                       <XCircle className="h-4 w-4 text-amber-400 shrink-0" aria-hidden="true" />
                       <span>
-                        {passedCount} of {totalTests} checks passed. Review expected values below.
+                        Passed {passedCount}/{totalTests} · Failed {totalTests - passedCount}/{totalTests}.{' '}
+                        {result.errorType ? `(${errorBannerTitle})` : 'Review expected vs. actual below.'}
                       </span>
                     </>
                   )}
@@ -182,13 +232,18 @@ export function TerminalPanel({
                         ) : (
                           <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
-                        {tc.passed ? 'Passed' : 'Failed'}
+                        {tc.passed ? 'Passed' : tc.error ? 'Error' : 'Failed'}
                       </span>
                     </div>
                     {!tc.passed && (
                       <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-400">
-                        <div>Expected: <span className="text-emerald-300">{tc.expected}</span></div>
-                        <div>Actual: <span className="text-red-300">{tc.actual}</span></div>
+                        <div>
+                          Expected: <span className="text-emerald-300">{tc.expected}</span>
+                        </div>
+                        <div>
+                          {tc.error ? 'Execution Error: ' : 'Actual: '}
+                          <span className="text-red-300">{tc.actual}</span>
+                        </div>
                       </div>
                     )}
                   </div>

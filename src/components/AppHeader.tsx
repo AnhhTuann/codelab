@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { useLearning } from '../context/LearningContext';
 import { useRouter } from '../context/RouterContext';
+import { useI18n } from '../i18n/useI18n';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 interface AppHeaderProps {
   title: string;
@@ -26,6 +28,7 @@ interface AppHeaderProps {
 
 export function AppHeader({ title, onOpenMobileMenu }: AppHeaderProps) {
   const { navigate } = useRouter();
+  const { t } = useI18n();
   const {
     courses,
     projects,
@@ -133,7 +136,7 @@ export function AppHeader({ title, onOpenMobileMenu }: AppHeaderProps) {
 
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {/* Context-aware global search */}
-        <div ref={searchRef} className="hidden md:block relative w-80">
+        <div ref={searchRef} className="hidden md:block relative w-44 lg:w-64 xl:w-80">
           <form onSubmit={handleSearchSubmit}>
             <label className="sr-only" htmlFor="header-global-search">
               Search courses, challenges, and projects
@@ -241,6 +244,9 @@ export function AppHeader({ title, onOpenMobileMenu }: AppHeaderProps) {
             </div>
           )}
         </div>
+
+        {/* Language switcher */}
+        <LanguageSwitcher compact />
 
         {/* Theme toggle */}
         <button
@@ -359,7 +365,7 @@ export function AppHeader({ title, onOpenMobileMenu }: AppHeaderProps) {
                   className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[#172033] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   <User className="h-3.5 w-3.5 text-[#64748B]" />
-                  <span>Profile</span>
+                  <span>{t.nav.profile}</span>
                 </button>
                 <button
                   type="button"
@@ -371,7 +377,7 @@ export function AppHeader({ title, onOpenMobileMenu }: AppHeaderProps) {
                   className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[#172033] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   <BookOpen className="h-3.5 w-3.5 text-[#64748B]" />
-                  <span>My Learning</span>
+                  <span>{t.nav.myLearning}</span>
                 </button>
                 <button
                   type="button"
@@ -383,7 +389,7 @@ export function AppHeader({ title, onOpenMobileMenu }: AppHeaderProps) {
                   className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[#172033] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   <Award className="h-3.5 w-3.5 text-[#64748B]" />
-                  <span>Achievements</span>
+                  <span>{t.nav.achievements}</span>
                 </button>
                 <button
                   type="button"
@@ -395,7 +401,7 @@ export function AppHeader({ title, onOpenMobileMenu }: AppHeaderProps) {
                   className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[#172033] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   <Settings className="h-3.5 w-3.5 text-[#64748B]" />
-                  <span>Settings</span>
+                  <span>{t.nav.settings}</span>
                 </button>
                 <button
                   type="button"
@@ -407,7 +413,7 @@ export function AppHeader({ title, onOpenMobileMenu }: AppHeaderProps) {
                   className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[#172033] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   <Shield className="h-3.5 w-3.5 text-[#635BFF]" />
-                  <span>Content Admin</span>
+                  <span>{t.nav.contentAdmin}</span>
                 </button>
               </div>
               <div className="border-t border-slate-100 dark:border-slate-800 p-1.5 text-xs">
@@ -423,7 +429,7 @@ export function AppHeader({ title, onOpenMobileMenu }: AppHeaderProps) {
                     className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
                   >
                     <LogOut className="h-3.5 w-3.5" />
-                    <span>Sign Out</span>
+                    <span>{t.nav.signOut}</span>
                   </button>
                 ) : (
                   <button
@@ -436,7 +442,7 @@ export function AppHeader({ title, onOpenMobileMenu }: AppHeaderProps) {
                     className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[#635BFF] dark:text-indigo-400 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
                     <LogIn className="h-3.5 w-3.5" />
-                    <span>Sign In</span>
+                    <span>{t.nav.signIn}</span>
                   </button>
                 )}
               </div>

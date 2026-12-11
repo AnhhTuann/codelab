@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import type { WeeklyActivityPoint } from '../data/user';
 
 interface ActivityChartProps {

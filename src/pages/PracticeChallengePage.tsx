@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
   History,
   Lightbulb,
   RotateCcw,
+  ShieldCheck,
   XCircle,
 } from 'lucide-react';
 import { AppLayout } from '../components/AppLayout';
@@ -15,6 +16,7 @@ import { TerminalPanel, type TerminalTab } from '../components/TerminalPanel';
 import { useLearning } from '../context/LearningContext';
 import { useToast } from '../context/ToastContext';
 import { useRouter } from '../context/RouterContext';
+import { useI18n } from '../i18n/useI18n';
 import { executeCodeAsync } from '../lib/codeRunner';
 import type { ExecutionResult, ProgrammingLanguage } from '../types/codelab';
 
@@ -25,6 +27,7 @@ interface PracticeChallengePageProps {
 export function PracticeChallengePage({ challengeId }: PracticeChallengePageProps) {
   const { navigate } = useRouter();
   const { showToast } = useToast();
+  const { t } = useI18n();
   const {
     challenges,
     challengeStatuses,
@@ -63,11 +66,11 @@ export function PracticeChallengePage({ challengeId }: PracticeChallengePageProp
 
   if (!challenge) {
     return (
-      <AppLayout title="Challenge Not Found">
+      <AppLayout title={t.errors.challengeNotFoundTitle}>
         <EmptyState
-          title="Challenge not found"
-          description="We could not locate this coding challenge."
-          actionLabel="Back to Practice Center"
+          title={t.errors.challengeNotFoundTitle}
+          description={t.errors.challengeNotFoundDesc}
+          actionLabel={t.actions.backToPractice}
           onAction={() => navigate('/practice')}
         />
       </AppLayout>
@@ -89,41 +92,78 @@ export function PracticeChallengePage({ challengeId }: PracticeChallengePageProp
     saveChallengeCode(`${challenge.id}:${activeLang}`, nextCode);
   };
 
+  const buildErrorFallback = (err: unknown): ExecutionResult => {
+    const message = err instanceof Error ? err.message : t.errors.unexpectedRunnerError;
+    return {
+      success: false,
+      stdout: [],
+      stderr: message,
+      errorType: 'runtime',
+      diagnostics: [{ line: 1, message, severity: 'error' }],
+      executionTimeMs: 0,
+      executionMode: 'validation-error',
+      runtimeLabel: 'Execution Error',
+      isSimulated: false,
+      testResults: challenge.testCases.map((tc) => ({
+        id: tc.id,
+        label: tc.label,
+        passed: false,
+        expected: tc.expectedOutput,
+        actual: message,
+        error: message,
+      })),
+    };
+  };
+
   const handleRun = async () => {
     setIsRunning(true);
-    const res = await executeCodeAsync(code, activeLang, challenge.testCases);
-    setResult(res);
-    setTerminalTab(res.htmlPreview ? 'preview' : 'console');
-    setIsRunning(false);
-    if (status === 'Not Started') {
-      updateChallengeStatus(challenge.id, 'In Progress');
+    try {
+      const res = await executeCodeAsync(code, activeLang, challenge.testCases);
+      setResult(res);
+      setTerminalTab(res.htmlPreview ? 'preview' : 'console');
+      if (status === 'Not Started') {
+        updateChallengeStatus(challenge.id, 'In Progress');
+      }
+    } catch (err) {
+      setResult(buildErrorFallback(err));
+      setTerminalTab('console');
+      showToast(t.errors.unexpectedRunnerError, 'error');
+    } finally {
+      setIsRunning(false);
     }
   };
 
   const handleSubmit = async () => {
     setIsRunning(true);
-    const res = await executeCodeAsync(code, activeLang, challenge.testCases);
-    setResult(res);
-    setTerminalTab('tests');
-    setIsRunning(false);
+    try {
+      const res = await executeCodeAsync(code, activeLang, challenge.testCases);
+      setResult(res);
+      setTerminalTab('tests');
 
-    const passedCount = res.testResults.filter((t) => t.passed).length;
-    recordSubmission({
-      challengeId: challenge.id,
-      language: activeLang,
-      code,
-      passed: res.success,
-      passedCount,
-      totalCount: res.testResults.length,
-      executionTimeMs: res.executionTimeMs,
-    });
+      const passedCount = res.testResults.filter((tc) => tc.passed).length;
+      recordSubmission({
+        challengeId: challenge.id,
+        language: activeLang,
+        code,
+        passed: res.success,
+        passedCount,
+        totalCount: res.testResults.length,
+        executionTimeMs: res.executionTimeMs,
+      });
 
-    if (res.success) {
-      updateChallengeStatus(challenge.id, 'Completed', challenge.title);
-      showToast(`All checks passed for "${challenge.title}"!`, 'success');
-    } else {
-      updateChallengeStatus(challenge.id, 'In Progress');
-      showToast(`${passedCount}/${res.testResults.length} tests passed. Keep iterating!`, 'warning');
+      if (res.success) {
+        updateChallengeStatus(challenge.id, 'Completed', challenge.title);
+        showToast(`All checks passed for "${challenge.title}"!`, 'success');
+      } else {
+        updateChallengeStatus(challenge.id, 'In Progress');
+        showToast(`${passedCount}/${res.testResults.length} tests passed. Keep iterating!`, 'warning');
+      }
+    } catch (err) {
+      setResult(buildErrorFallback(err));
+      setTerminalTab('tests');
+      showToast(t.errors.unexpectedRunnerError, 'error');
+    } finally {
+      setIsRunning(false);
     }
   };
 
@@ -144,7 +184,7 @@ export function PracticeChallengePage({ challengeId }: PracticeChallengePageProp
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B] dark:text-slate-400 hover:text-[#172033] dark:hover:text-slate-100"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Back to Practice Center</span>
+            <span>{t.actions.backToPractice}</span>
           </button>
 
           <div className="flex items-center gap-3 text-xs">
@@ -317,7 +357,15 @@ export function PracticeChallengePage({ challengeId }: PracticeChallengePageProp
               hintVisible={hintVisible}
               isRunning={isRunning}
               fontSize={editorFontSize}
-              submitLabel="Submit Solution"
+              submitLabel={t.actions.submitSolution}
+              diagnostics={result?.diagnostics}
+              labels={{
+                hint: t.actions.hint,
+                copy: t.actions.copy,
+                copied: t.actions.copied,
+                reset: t.actions.reset,
+                runCode: t.actions.runCode,
+              }}
             />
 
             <TerminalPanel
@@ -325,6 +373,11 @@ export function PracticeChallengePage({ challengeId }: PracticeChallengePageProp
               activeTab={terminalTab}
               onTabChange={setTerminalTab}
             />
+
+            <p className="flex items-start gap-1.5 text-[11px] text-[#64748B] dark:text-slate-400 px-1">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#635BFF] shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{t.workspace.clientGradingNote}</span>
+            </p>
           </section>
         </div>
       </div>

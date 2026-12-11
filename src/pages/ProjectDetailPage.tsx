@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,6 +18,7 @@ import { TerminalPanel, type TerminalTab } from '../components/TerminalPanel';
 import { useLearning } from '../context/LearningContext';
 import { useToast } from '../context/ToastContext';
 import { useRouter } from '../context/RouterContext';
+import { useI18n } from '../i18n/useI18n';
 import { executeCodeAsync } from '../lib/codeRunner';
 import type { ExecutionResult } from '../types/codelab';
 
@@ -28,6 +29,7 @@ interface ProjectDetailPageProps {
 export function ProjectDetailPage({ projectId }: ProjectDetailPageProps) {
   const { navigate } = useRouter();
   const { showToast } = useToast();
+  const { t } = useI18n();
   const {
     projects,
     startedProjectIds,
@@ -58,11 +60,11 @@ export function ProjectDetailPage({ projectId }: ProjectDetailPageProps) {
 
   if (!project) {
     return (
-      <AppLayout title="Project Not Found">
+      <AppLayout title={t.errors.projectNotFoundTitle}>
         <EmptyState
-          title="Project not found"
-          description="We could not locate this project guide."
-          actionLabel="Back to Projects"
+          title={t.errors.projectNotFoundTitle}
+          description={t.errors.projectNotFoundDesc}
+          actionLabel={t.actions.backToProjects}
           onAction={() => navigate('/projects')}
         />
       </AppLayout>
@@ -77,10 +79,29 @@ export function ProjectDetailPage({ projectId }: ProjectDetailPageProps) {
 
   const handleRunStarter = async () => {
     setIsRunning(true);
-    const res = await executeCodeAsync(code, project.starterCodeLanguage, []);
-    setResult(res);
-    setTerminalTab(res.htmlPreview ? 'preview' : 'console');
-    setIsRunning(false);
+    try {
+      const res = await executeCodeAsync(code, project.starterCodeLanguage, []);
+      setResult(res);
+      setTerminalTab(res.htmlPreview ? 'preview' : 'console');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t.errors.unexpectedRunnerError;
+      setResult({
+        success: false,
+        stdout: [],
+        stderr: message,
+        errorType: 'runtime',
+        diagnostics: [{ line: 1, message, severity: 'error' }],
+        executionTimeMs: 0,
+        executionMode: 'validation-error',
+        runtimeLabel: 'Execution Error',
+        isSimulated: false,
+        testResults: [],
+      });
+      setTerminalTab('console');
+      showToast(t.errors.unexpectedRunnerError, 'error');
+    } finally {
+      setIsRunning(false);
+    }
   };
 
   const handleReset = () => {
@@ -99,7 +120,7 @@ export function ProjectDetailPage({ projectId }: ProjectDetailPageProps) {
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B] dark:text-slate-400 hover:text-[#172033] dark:hover:text-slate-100"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Back to Project Library</span>
+            <span>{t.actions.backToProjects}</span>
           </button>
 
           <div className="flex items-center gap-3 text-xs text-[#64748B] dark:text-slate-400">
@@ -316,6 +337,13 @@ export function ProjectDetailPage({ projectId }: ProjectDetailPageProps) {
               onReset={handleReset}
               isRunning={isRunning}
               fontSize={editorFontSize}
+              diagnostics={result?.diagnostics}
+              labels={{
+                copy: t.actions.copy,
+                copied: t.actions.copied,
+                reset: t.actions.reset,
+                runCode: t.actions.runCode,
+              }}
             />
             <TerminalPanel
               result={result}

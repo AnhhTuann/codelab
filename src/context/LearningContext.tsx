@@ -15,73 +15,34 @@ import {
   INITIAL_USER,
 } from '../data/user';
 import { toggleLessonCompletion } from '../lib/progress';
+import {
+  loadPersistedState,
+  migrateAndValidateState,
+  saveStateSafely,
+  STORAGE_KEY,
+  STORAGE_SCHEMA_VERSION,
+  type NotificationSettings,
+  type PersistedState,
+  type PrivacySettings,
+  type ThemePreference,
+} from '../lib/storage';
 import type {
   ActivityEntry,
-  CertificateItem,
   ChallengeStatus,
   Course,
   ExerciseSubmission,
-  LearningGoal,
   Lesson,
-  NotificationItem,
   PracticeChallenge,
   ProgrammingLanguage,
   ProjectItem,
+  UiLanguage,
 } from '../types/codelab';
 
-export type ThemePreference = 'light' | 'dark' | 'system';
-
-export interface NotificationSettings {
-  dailyReminders: boolean;
-  achievementAlerts: boolean;
-  weeklySummary: boolean;
-}
-
-export interface PrivacySettings {
-  publicProfile: boolean;
-  showActivityFeed: boolean;
-  showCompletedProjects: boolean;
-}
-
-interface PersistedState {
-  courses: Course[];
-  projects: ProjectItem[];
-  challenges: PracticeChallenge[];
-  enrolledCourseIds: string[];
-  savedCourseIds: string[];
-  completedLessonIds: string[];
-  lastAccessedLessonByCourse: Record<string, string>;
-  challengeStatuses: Record<string, ChallengeStatus>;
-  submissions: ExerciseSubmission[];
-  savedLessonCode: Record<string, string>;
-  savedChallengeCode: Record<string, string>;
-  savedProjectCode: Record<string, string>;
-  startedProjectIds: string[];
-  completedMilestoneIds: string[];
-  goals: LearningGoal[];
-  activities: ActivityEntry[];
-  notifications: NotificationItem[];
-  certificates: CertificateItem[];
-  theme: ThemePreference;
-  editorFontSize: number;
-  weeklyTargetHours: number;
-  dailyMinutesTarget: number;
-  streakDays: number;
-  isAuthenticated: boolean;
-  userName: string;
-  userRole: string;
-  userEmail: string;
-  userBio: string;
-  userAvatarUrl: string;
-  learningInterests: string[];
-  preferredLanguages: ProgrammingLanguage[];
-  notificationSettings: NotificationSettings;
-  privacySettings: PrivacySettings;
-}
-
-const STORAGE_KEY = 'codelab_prototype_state_v2';
+export type { ThemePreference, NotificationSettings, PrivacySettings, PersistedState };
 
 const DEFAULT_STATE: PersistedState = {
+  schemaVersion: STORAGE_SCHEMA_VERSION,
+  language: 'en',
   courses: SEED_COURSES,
   projects: SEED_PROJECTS,
   challenges: SEED_CHALLENGES,
@@ -130,38 +91,16 @@ const DEFAULT_STATE: PersistedState = {
   },
 };
 
-function mergeById<T extends { id: string }>(seed: T[], stored?: T[]): T[] {
-  if (!Array.isArray(stored) || stored.length === 0) return seed;
-  const storedMap = new Map(stored.map((item) => [item.id, item]));
-  const merged = seed.map((item) => storedMap.get(item.id) ?? item);
-  const seedIds = new Set(seed.map((item) => item.id));
-  const custom = stored.filter((item) => !seedIds.has(item.id));
-  return [...merged, ...custom];
-}
-
 function loadInitialState(): PersistedState {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_STATE;
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    return {
-      ...DEFAULT_STATE,
-      ...parsed,
-      courses: mergeById(SEED_COURSES, parsed.courses),
-      projects: mergeById(SEED_PROJECTS, parsed.projects),
-      challenges: mergeById(SEED_CHALLENGES, parsed.challenges),
-      notificationSettings: {
-        ...DEFAULT_STATE.notificationSettings,
-        ...(parsed.notificationSettings ?? {}),
-      },
-      privacySettings: {
-        ...DEFAULT_STATE.privacySettings,
-        ...(parsed.privacySettings ?? {}),
-      },
-    };
-  } catch {
-    return DEFAULT_STATE;
-  }
+  if (typeof window === 'undefined') return DEFAULT_STATE;
+  const { state } = loadPersistedState(
+    window.localStorage,
+    DEFAULT_STATE,
+    SEED_COURSES,
+    SEED_PROJECTS,
+    SEED_CHALLENGES
+  );
+  return state;
 }
 
 export interface ProfileUpdatePayload {
@@ -176,6 +115,9 @@ export interface ProfileUpdatePayload {
 
 interface LearningContextValue extends PersistedState {
   resolvedTheme: 'light' | 'dark';
+  storageWarning: string | null;
+  dismissStorageWarning: () => void;
+  setLanguage: (lang: UiLanguage) => void;
   enrollInCourse: (courseId: string, courseTitle?: string) => void;
   toggleSavedCourse: (courseId: string) => void;
   setLastAccessedLesson: (courseId: string, lessonId: string) => void;
@@ -219,6 +161,7 @@ const LearningContext = createContext<LearningContextValue | null>(null);
 
 export function LearningProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(loadInitialState);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [systemDark, setSystemDark] = useState<boolean>(() => {
     if (typeof window !== 'undefined' && window.matchMedia) {
       return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -234,14 +177,39 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     return () => mql.removeEventListener('change', handler);
   }, []);
 
+  // Cross-tab localStorage synchronization
+  useEffect(() => {
+    const handleStorageEvent = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      try {
+        const parsed = JSON.parse(e.newValue);
+        const { state: synced } = migrateAndValidateState(
+          parsed,
+          DEFAULT_STATE,
+          SEED_COURSES,
+          SEED_PROJECTS,
+          SEED_CHALLENGES
+        );
+        setState(synced);
+      } catch {
+        // Ignore malformed external tab payload
+      }
+    };
+    window.addEventListener('storage', handleStorageEvent);
+    return () => window.removeEventListener('storage', handleStorageEvent);
+  }, []);
+
   const resolvedTheme: 'light' | 'dark' =
     state.theme === 'system' ? (systemDark ? 'dark' : 'light') : state.theme;
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota errors
+    const saveResult = saveStateSafely(window.localStorage, state);
+    if (saveResult.warning === 'quota_exceeded') {
+      setStorageWarning(
+        state.language === 'vi'
+          ? 'Bộ nhớ trình duyệt gần đầy — dữ liệu cũ đã được dọn bớt để bảo toàn tiến độ.'
+          : 'Browser storage quota reached — older history was trimmed to preserve your current progress.'
+      );
     }
   }, [state]);
 
@@ -252,7 +220,14 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     } else {
       root.classList.remove('dark');
     }
-  }, [resolvedTheme]);
+    root.lang = state.language;
+  }, [resolvedTheme, state.language]);
+
+  const dismissStorageWarning = useCallback(() => setStorageWarning(null), []);
+
+  const setLanguage = useCallback((language: UiLanguage) => {
+    setState((prev) => ({ ...prev, language }));
+  }, []);
 
   const enrollInCourse = useCallback((courseId: string, courseTitle?: string) => {
     setState((prev) => {
@@ -643,7 +618,11 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetDemoProgress = useCallback(() => {
-    setState(DEFAULT_STATE);
+    setState((prev) => ({
+      ...DEFAULT_STATE,
+      language: prev.language,
+      theme: prev.theme,
+    }));
   }, []);
 
   const deltaLessons = Math.max(
@@ -657,6 +636,9 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       value={{
         ...state,
         resolvedTheme,
+        storageWarning,
+        dismissStorageWarning,
+        setLanguage,
         enrollInCourse,
         toggleSavedCourse,
         setLastAccessedLesson,

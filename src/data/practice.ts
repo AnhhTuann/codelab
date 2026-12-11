@@ -143,7 +143,7 @@ export const PRACTICE_CHALLENGES: PracticeChallenge[] = [
     solutionCode: {
       javascript: 'function fizzBuzz(n) {\n  const out = [];\n  for (let i = 1; i <= n; i++) {\n    if (i % 15 === 0) out.push("FizzBuzz");\n    else if (i % 3 === 0) out.push("Fizz");\n    else if (i % 5 === 0) out.push("Buzz");\n    else out.push(String(i));\n  }\n  return out;\n}\nconsole.log(fizzBuzz(5));\n',
       typescript: 'function fizzBuzz(n: number): string[] {\n  const out: string[] = [];\n  for (let i = 1; i <= n; i++) {\n    if (i % 15 === 0) out.push("FizzBuzz");\n    else if (i % 3 === 0) out.push("Fizz");\n    else if (i % 5 === 0) out.push("Buzz");\n    else out.push(String(i));\n  }\n  return out;\n}\nconsole.log(fizzBuzz(5));\n',
-      python: 'def fizzBuzz(n):\n  return []\n',
+      python: 'def fizzBuzz(n):\n  out = []\n  for i in range(1, n + 1):\n    if i % 15 == 0:\n      out.append("FizzBuzz")\n    elif i % 3 == 0:\n      out.append("Fizz")\n    elif i % 5 == 0:\n      out.append("Buzz")\n    else:\n      out.append(str(i))\n  return out\n',
     },
     hint: 'Check i % 15 === 0 before checking 3 or 5 separately.',
     testCases: [

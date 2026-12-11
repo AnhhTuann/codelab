@@ -1,4 +1,3 @@
-import React from 'react';
 import {
   Award,
   BookOpen,
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useLearning } from '../context/LearningContext';
 import { useRouter } from '../context/RouterContext';
+import { useI18n } from '../i18n/useI18n';
 import { BrandLogo } from './BrandLogo';
 
 interface AppSidebarProps {
@@ -19,19 +19,20 @@ interface AppSidebarProps {
   onCloseMobile: () => void;
 }
 
-const NAV_ITEMS = [
-  { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-  { label: 'Explore Courses', path: '/courses', icon: Compass },
-  { label: 'My Learning', path: '/my-learning', icon: BookOpen },
-  { label: 'Practice', path: '/practice', icon: Code2 },
-  { label: 'Projects', path: '/projects', icon: FolderKanban },
-  { label: 'Achievements', path: '/achievements', icon: Award },
-  { label: 'Settings', path: '/settings', icon: Settings },
-];
-
 export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
   const { path, navigate } = useRouter();
   const { userName, userRole, userAvatarUrl } = useLearning();
+  const { t } = useI18n();
+
+  const navItems = [
+    { label: t.nav.dashboard, path: '/dashboard', icon: LayoutDashboard },
+    { label: t.nav.exploreCourses, path: '/courses', icon: Compass },
+    { label: t.nav.myLearning, path: '/my-learning', icon: BookOpen },
+    { label: t.nav.practice, path: '/practice', icon: Code2 },
+    { label: t.nav.projects, path: '/projects', icon: FolderKanban },
+    { label: t.nav.achievements, path: '/achievements', icon: Award },
+    { label: t.nav.settings, path: '/settings', icon: Settings },
+  ];
 
   const handleNav = (target: string) => {
     navigate(target);
@@ -54,7 +55,7 @@ export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
         </div>
 
         <nav className="p-3 space-y-1" aria-label="Main navigation">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const isActive =
               path === item.path ||
@@ -99,7 +100,7 @@ export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
               }`}
             >
               <Shield className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Content Admin</span>
+              <span>{t.nav.contentAdmin}</span>
             </a>
           </div>
         </nav>

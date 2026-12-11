@@ -1,4 +1,3 @@
-import React from 'react';
 import { CheckCircle2, Circle, Play } from 'lucide-react';
 import type { Lesson } from '../types/codelab';
 

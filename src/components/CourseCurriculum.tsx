@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { Chapter, Lesson } from '../types/codelab';
 import { LessonCard } from './LessonCard';

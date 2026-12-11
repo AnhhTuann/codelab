@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowRight, Clock, FolderKanban } from 'lucide-react';
 import { AppLayout } from '../components/AppLayout';
 import { CourseThumbnail } from '../components/CourseThumbnail';

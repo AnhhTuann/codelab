@@ -3,6 +3,7 @@ import {
   BookOpen,
   Code2,
   FolderKanban,
+  Info,
   Layers,
   Plus,
   Trash2,
@@ -11,6 +12,7 @@ import { AppLayout } from '../components/AppLayout';
 import { StatCard } from '../components/StatCard';
 import { useLearning } from '../context/LearningContext';
 import { useToast } from '../context/ToastContext';
+import { useI18n } from '../i18n/useI18n';
 import type {
   ChallengeDifficulty,
   ChallengeTopic,
@@ -35,6 +37,7 @@ interface PendingDelete {
 
 export function AdminPage() {
   const { showToast } = useToast();
+  const { t } = useI18n();
   const {
     courses,
     challenges,
@@ -321,7 +324,7 @@ export function AdminPage() {
   };
 
   return (
-    <AppLayout title="Content Admin">
+    <AppLayout title={t.admin.title}>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
@@ -332,6 +335,11 @@ export function AdminPage() {
               Create or remove courses, lessons, coding challenges, and guided portfolio projects.
             </p>
           </div>
+        </div>
+
+        <div className="rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/30 px-4 py-3 text-xs text-indigo-950 dark:text-indigo-200 flex items-start gap-2.5">
+          <Info className="h-4 w-4 text-[#635BFF] shrink-0 mt-0.5" aria-hidden="true" />
+          <span>{t.admin.localNotice}</span>
         </div>
 
         {/* Summary Metrics */}

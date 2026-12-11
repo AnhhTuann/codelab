@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
 import { LearningProvider } from './context/LearningContext';
 import { RouterProvider, useRouter } from './context/RouterContext';
 import { ToastProvider } from './context/ToastContext';
@@ -16,6 +15,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { LandingPage } from './pages/LandingPage';
 import { LessonWorkspacePage } from './pages/LessonWorkspacePage';
 import { MyLearningPage } from './pages/MyLearningPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { PracticeChallengePage } from './pages/PracticeChallengePage';
 import { PracticePage } from './pages/PracticePage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -84,7 +84,7 @@ function AppRoutes() {
     return <AdminPage />;
   }
 
-  return <LandingPage />;
+  return <NotFoundPage attemptedPath={path} />;
 }
 
 export default function App() {

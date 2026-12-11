@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import { useId, useState } from 'react';
 import type { Course } from '../types/codelab';
 
 interface CourseThumbnailProps {

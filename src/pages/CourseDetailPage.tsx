@@ -1,4 +1,3 @@
-import React from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,6 +20,7 @@ import { ProgressBar } from '../components/ProgressBar';
 import { useLearning } from '../context/LearningContext';
 import { useToast } from '../context/ToastContext';
 import { useRouter } from '../context/RouterContext';
+import { useI18n } from '../i18n/useI18n';
 import { calculateCourseProgress, getCourseLessonsFlat } from '../lib/progress';
 
 interface CourseDetailPageProps {
@@ -30,6 +30,7 @@ interface CourseDetailPageProps {
 export function CourseDetailPage({ courseId }: CourseDetailPageProps) {
   const { navigate } = useRouter();
   const { showToast } = useToast();
+  const { t, localizeCourse } = useI18n();
   const {
     courses,
     projects,
@@ -44,17 +45,18 @@ export function CourseDetailPage({ courseId }: CourseDetailPageProps) {
 
   if (!course) {
     return (
-      <AppLayout title="Course Not Found">
+      <AppLayout title={t.errors.courseNotFoundTitle}>
         <EmptyState
-          title="Course not found"
-          description="The course you are looking for may have moved or is no longer available."
-          actionLabel="Back to Courses"
+          title={t.errors.courseNotFoundTitle}
+          description={t.errors.courseNotFoundDesc}
+          actionLabel={t.actions.returnToCourses}
           onAction={() => navigate('/courses')}
         />
       </AppLayout>
     );
   }
 
+  const locCourse = localizeCourse(course);
   const isEnrolled = enrolledCourseIds.includes(course.id);
   const isSaved = savedCourseIds.includes(course.id);
   const progress = calculateCourseProgress(course, completedLessonIds);
@@ -78,7 +80,7 @@ export function CourseDetailPage({ courseId }: CourseDetailPageProps) {
   };
 
   return (
-    <AppLayout title={course.title}>
+    <AppLayout title={locCourse.title}>
       <div className="space-y-8">
         <div className="flex items-center justify-between gap-4">
           <button
@@ -87,7 +89,7 @@ export function CourseDetailPage({ courseId }: CourseDetailPageProps) {
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B] dark:text-slate-400 hover:text-[#172033] dark:hover:text-slate-100"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Back to Course Catalog</span>
+            <span>{t.actions.returnToCourses}</span>
           </button>
 
           <button
@@ -123,10 +125,10 @@ export function CourseDetailPage({ courseId }: CourseDetailPageProps) {
                 </div>
 
                 <h2 className="mt-3 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#172033] dark:text-slate-100">
-                  {course.title}
+                  {locCourse.title}
                 </h2>
                 <p className="mt-3 text-sm sm:text-base text-[#64748B] dark:text-slate-400 leading-relaxed">
-                  {course.description}
+                  {locCourse.shortDescription}
                 </p>
 
                 <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs sm:text-sm text-[#64748B] dark:text-slate-400 tabular-nums">
@@ -136,7 +138,7 @@ export function CourseDetailPage({ courseId }: CourseDetailPageProps) {
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <BookOpen className="h-4 w-4" aria-hidden="true" />
-                    {allLessons.length} lessons
+                    {allLessons.length} {t.courses.lessonsLabel}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Clock className="h-4 w-4" aria-hidden="true" />
@@ -182,10 +184,8 @@ export function CourseDetailPage({ courseId }: CourseDetailPageProps) {
                   >
                     <span>
                       {isEnrolled
-                        ? progress.completedCount > 0
-                          ? 'Continue Learning'
-                          : 'Start First Lesson'
-                        : 'Enroll & Start Learning'}
+                        ? t.courses.continueCourse
+                        : t.courses.enrollNow}
                     </span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -195,7 +195,7 @@ export function CourseDetailPage({ courseId }: CourseDetailPageProps) {
 
             <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800">
               <CourseThumbnail
-                title={course.title}
+                title={locCourse.title}
                 coverImage={course.coverImage}
                 theme={course.coverTheme}
                 codeLabel={course.primaryLanguage.toUpperCase()}
@@ -210,7 +210,7 @@ export function CourseDetailPage({ courseId }: CourseDetailPageProps) {
           <div className="lg:col-span-4 space-y-5 self-start">
             <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
               <h3 className="font-display text-base font-semibold text-[#172033] dark:text-slate-100">
-                What You Will Learn
+                {t.courses.objectives}
               </h3>
               <ul className="mt-4 space-y-3">
                 {course.objectives.map((obj, idx) => (
@@ -225,7 +225,7 @@ export function CourseDetailPage({ courseId }: CourseDetailPageProps) {
             <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
               <div>
                 <h3 className="font-display text-sm font-semibold text-[#172033] dark:text-slate-100">
-                  Prerequisites
+                  {t.courses.prerequisites}
                 </h3>
                 <ul className="mt-2 space-y-1.5 text-xs text-[#64748B] dark:text-slate-400">
                   {course.prerequisites.map((pre, idx) => (
@@ -237,7 +237,7 @@ export function CourseDetailPage({ courseId }: CourseDetailPageProps) {
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
                 <h3 className="font-display text-sm font-semibold text-[#172033] dark:text-slate-100 flex items-center gap-1.5">
                   <Layers className="h-4 w-4 text-[#635BFF]" />
-                  <span>Skills You Will Gain</span>
+                  <span>{t.courses.skillsGained}</span>
                 </h3>
                 <p className="mt-2 text-xs text-[#64748B] dark:text-slate-300 leading-relaxed">
                   {course.skillsGained.join(' · ')}
@@ -249,10 +249,10 @@ export function CourseDetailPage({ courseId }: CourseDetailPageProps) {
           <section className="lg:col-span-8 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-semibold text-[#172033] dark:text-slate-100">
-                Course Curriculum
+                {t.courses.curriculum}
               </h3>
               <span className="text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
-                {course.chapters.length} modules · {allLessons.length} lessons
+                {course.chapters.length} modules · {allLessons.length} {t.courses.lessonsLabel}
               </span>
             </div>
 

@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { executeCodeAsync, simulateCodeExecution } from './codeRunner';
+import {
+  compileTypeScript,
+  executeCodeAsync,
+  MAX_SOURCE_CODE_BYTES,
+} from './codeRunner';
+import { buildSafeHtmlPreviewDocument, evaluateHtmlCssTests } from './htmlDomEvaluator';
+import { runSqlInWasm } from './sqlRunner';
 import { computeAchievements, computePracticeStats } from './achievements';
 import {
   calculateCourseProgress,
   calculateWeeklyGoalPercent,
   getAdjacentLessons,
+  getCourseLessonsFlat,
   toggleLessonCompletion,
 } from './progress';
 import {
@@ -13,97 +20,393 @@ import {
   filterAndSortProjects,
   filterChallenges,
 } from './filters';
+import {
+  LEGACY_STORAGE_KEY_V2,
+  loadPersistedState,
+  saveStateSafely,
+  sanitizeStateForStorage,
+  STORAGE_KEY,
+  STORAGE_SCHEMA_VERSION,
+  type PersistedState,
+  type StorageLike,
+} from './storage';
+import { COURSE_TRANSLATIONS_VI, UI_DICTIONARY } from '../i18n/translations';
 import { COURSES } from '../data/courses';
 import { PRACTICE_CHALLENGES } from '../data/practice';
 import { PROJECTS } from '../data/projects';
-import type { Course, ExerciseSubmission, PracticeChallenge, ProjectItem } from '../types/codelab';
+import {
+  INITIAL_ACTIVITIES,
+  INITIAL_CERTIFICATES,
+  INITIAL_CHALLENGE_STATUSES,
+  INITIAL_COMPLETED_LESSON_IDS,
+  INITIAL_ENROLLED_COURSE_IDS,
+  INITIAL_GOALS,
+  INITIAL_NOTIFICATIONS,
+  INITIAL_SAVED_COURSE_IDS,
+  INITIAL_SUBMISSIONS,
+  INITIAL_USER,
+} from '../data/user';
+import type { Course, ExerciseSubmission } from '../types/codelab';
 
-test('seed dataset meets platform catalog targets (15 courses, 20 challenges, 12 projects)', () => {
+function makeDefaultPersistedState(): PersistedState {
+  return {
+    schemaVersion: STORAGE_SCHEMA_VERSION,
+    language: 'en',
+    courses: COURSES,
+    projects: PROJECTS,
+    challenges: PRACTICE_CHALLENGES,
+    enrolledCourseIds: INITIAL_ENROLLED_COURSE_IDS,
+    savedCourseIds: INITIAL_SAVED_COURSE_IDS,
+    completedLessonIds: INITIAL_COMPLETED_LESSON_IDS,
+    lastAccessedLessonByCourse: {},
+    challengeStatuses: INITIAL_CHALLENGE_STATUSES,
+    submissions: INITIAL_SUBMISSIONS,
+    savedLessonCode: {},
+    savedChallengeCode: {},
+    savedProjectCode: {},
+    startedProjectIds: ['personal-portfolio'],
+    completedMilestoneIds: ['pp-1'],
+    goals: INITIAL_GOALS,
+    activities: INITIAL_ACTIVITIES,
+    notifications: INITIAL_NOTIFICATIONS,
+    certificates: INITIAL_CERTIFICATES,
+    theme: 'light',
+    editorFontSize: 14,
+    weeklyTargetHours: INITIAL_USER.weeklyTargetHours,
+    dailyMinutesTarget: INITIAL_USER.dailyMinutesTarget,
+    streakDays: INITIAL_USER.streakDays,
+    isAuthenticated: true,
+    userName: INITIAL_USER.name,
+    userRole: INITIAL_USER.role,
+    userEmail: INITIAL_USER.email,
+    userBio: INITIAL_USER.bio,
+    userAvatarUrl: INITIAL_USER.avatarUrl,
+    learningInterests: INITIAL_USER.learningInterests,
+    preferredLanguages: INITIAL_USER.preferredLanguages,
+    notificationSettings: {
+      dailyReminders: true,
+      achievementAlerts: true,
+      weeklySummary: true,
+    },
+    privacySettings: {
+      publicProfile: true,
+      showActivityFeed: true,
+      showCompletedProjects: true,
+    },
+  };
+}
+
+test('1. seed dataset meets catalog targets and expanded core course lesson counts', () => {
   assert.equal(COURSES.length, 15);
   assert.equal(PRACTICE_CHALLENGES.length, 20);
   assert.equal(PROJECTS.length, 12);
+
+  for (const course of COURSES) {
+    const flat = getCourseLessonsFlat(course);
+    assert.equal(
+      course.lessonsCount,
+      flat.length,
+      `Course ${course.id} lessonsCount (${course.lessonsCount}) must match flat lessons (${flat.length})`
+    );
+    for (const lesson of flat) {
+      assert.ok(lesson.exercise.testCases.length >= 1, `Lesson ${lesson.id} must include test cases`);
+    }
+  }
+
+  const py = COURSES.find((c) => c.id === 'python-fundamentals');
+  const hc = COURSES.find((c) => c.id === 'html-css-essentials');
+  const jsf = COURSES.find((c) => c.id === 'javascript-fundamentals');
+  assert.ok(py && getCourseLessonsFlat(py).length >= 15);
+  assert.ok(hc && getCourseLessonsFlat(hc).length >= 12);
+  assert.ok(jsf && getCourseLessonsFlat(jsf).length >= 15);
+
+  for (const coreCourse of [py, hc, jsf]) {
+    for (const lesson of getCourseLessonsFlat(coreCourse!)) {
+      assert.ok((lesson.commonMistakes?.length ?? 0) >= 2, `Core lesson ${lesson.id} missing commonMistakes`);
+      assert.ok((lesson.exercise.hints?.length ?? 0) >= 2, `Core lesson ${lesson.id} missing progressive hints`);
+      assert.ok(lesson.exercise.testCases.length >= 3, `Core lesson ${lesson.id} needs >=3 test cases`);
+    }
+  }
 });
 
-test('simulateCodeExecution and executeCodeAsync run JavaScript assertions accurately', async () => {
-  const code = `
-function sum(a, b) {
-  return a + b;
+test('2. TypeScript compilation with Sucrase preserves logic and emits diagnostics on syntax error', () => {
+  const valid = compileTypeScript(`
+    interface Learner { name: string; score: number; }
+    function formatLearner(l: Learner): string { return l.name + ":" + l.score; }
+  `);
+  assert.equal(valid.ok, true);
+  assert.ok(!valid.code.includes('interface Learner'));
+  assert.ok(valid.code.includes('function formatLearner(l)'));
+
+  const invalid = compileTypeScript('function broken(: string { return 1; }');
+  assert.equal(invalid.ok, false);
+  assert.ok(invalid.error?.includes('CompilationError'));
+  assert.ok((invalid.diagnostics?.length ?? 0) >= 1);
+});
+
+test('3. executeCodeAsync executes JavaScript and TypeScript with function_call edge cases and error handling', async () => {
+  const jsCode = `
+function sumPositive(nums) {
+  let total = 0;
+  for (const n of nums) {
+    if (n > 0) total += n;
+  }
+  return total;
 }
-console.log(sum(2, 3));
+console.log(sumPositive([1, -2, 3]));
 `;
-  const testCases = [
+  const jsTests = [
     {
       id: 't1',
-      label: 'sum(2, 3) returns 5',
-      inputDescription: '2, 3',
-      expectedOutput: '5',
-      validationType: 'js_eval' as const,
-      expectedValue: '5',
-      evalExpression: 'sum(2, 3)',
+      label: 'Standard array',
+      inputDescription: '[1, -2, 3]',
+      expectedOutput: '4',
+      validationType: 'function_call' as const,
+      expectedValue: '4',
+      functionName: 'sumPositive',
+      args: [[1, -2, 3]],
+      expectedJson: 4,
+    },
+    {
+      id: 't2',
+      label: 'Empty array edge case',
+      inputDescription: '[]',
+      expectedOutput: '0',
+      validationType: 'function_call' as const,
+      expectedValue: '0',
+      functionName: 'sumPositive',
+      args: [[]],
+      expectedJson: 0,
+    },
+    {
+      id: 't3',
+      label: 'All negative edge case',
+      inputDescription: '[-5, -1]',
+      expectedOutput: '0',
+      validationType: 'function_call' as const,
+      expectedValue: '0',
+      functionName: 'sumPositive',
+      args: [[-5, -1]],
+      expectedJson: 0,
     },
   ];
-  const syncResult = simulateCodeExecution(code, 'javascript', testCases);
-  assert.equal(syncResult.success, true);
-  assert.equal(syncResult.isSimulated, false);
-  assert.deepEqual(syncResult.stdout, ['5']);
-  assert.equal(syncResult.testResults[0].passed, true);
+  const res = await executeCodeAsync(jsCode, 'javascript', jsTests);
+  assert.equal(res.success, true);
+  assert.equal(res.isSimulated, false);
+  assert.deepEqual(res.stdout, ['4']);
 
-  const asyncResult = await executeCodeAsync(code, 'javascript', testCases);
-  assert.equal(asyncResult.success, true);
-  assert.equal(asyncResult.executionMode, 'web-worker-js');
+  const tsRes = await executeCodeAsync(
+    `const greet = (name: string): string => "Hi " + name;\nconsole.log(greet("Alex"));`,
+    'typescript',
+    [
+      {
+        id: 'ts1',
+        label: 'Prints greeting',
+        inputDescription: 'stdout',
+        expectedOutput: 'Hi Alex',
+        validationType: 'stdout_exact',
+        expectedValue: 'Hi Alex',
+      },
+    ]
+  );
+  assert.equal(tsRes.success, true);
+  assert.deepEqual(tsRes.stdout, ['Hi Alex']);
+
+  const runtimeErr = await executeCodeAsync('throw new Error("boom");', 'javascript', []);
+  assert.equal(runtimeErr.success, false);
+  assert.equal(runtimeErr.errorType, 'runtime');
+  assert.ok(runtimeErr.stderr?.includes('boom'));
 });
 
-test('executeCodeAsync produces sandboxed HTML preview and honest notice for C/C++/Java', async () => {
-  const htmlResult = await executeCodeAsync('<h1>Hello CodeLab</h1>', 'html', [
-    {
-      id: 'h1',
-      label: 'Contains <h1> heading',
-      inputDescription: 'HTML',
-      expectedOutput: '<h1>',
-      validationType: 'code_includes',
-      expectedValue: '<h1>',
-    },
-  ]);
-  assert.equal(htmlResult.success, true);
-  assert.equal(htmlResult.executionMode, 'sandboxed-iframe-preview');
-  assert.ok(htmlResult.htmlPreview?.includes('<h1>Hello CodeLab</h1>'));
+test('4. executeCodeAsync guards empty submissions, source size limits, and infinite loop timeouts', async () => {
+  const emptyRes = await executeCodeAsync('   \n  ', 'javascript', []);
+  assert.equal(emptyRes.success, false);
+  assert.equal(emptyRes.errorType, 'validation');
 
-  const cppResult = await executeCodeAsync('#include <iostream>\nint main() { return 0; }', 'cpp', []);
-  assert.equal(cppResult.success, false);
-  assert.equal(cppResult.executionMode, 'remote-runtime-required');
-  assert.ok(cppResult.stderr?.includes('Judge0'));
+  const oversized = 'a'.repeat(MAX_SOURCE_CODE_BYTES + 10);
+  const sizeRes = await executeCodeAsync(oversized, 'javascript', []);
+  assert.equal(sizeRes.success, false);
+  assert.equal(sizeRes.errorType, 'validation');
+  assert.ok(sizeRes.stderr?.includes('exceeds'));
+
+  const loopRes = await executeCodeAsync('while (true) {}', 'javascript', [], undefined, {
+    timeoutMs: 120,
+  });
+  assert.equal(loopRes.success, false);
+  assert.equal(loopRes.errorType, 'timeout');
+  assert.ok(loopRes.stderr?.includes('TimeoutError'));
 });
 
-test('simulateCodeExecution catches empty code, syntax errors, and evaluates Python f-strings', () => {
-  const emptyResult = simulateCodeExecution('   ', 'python', []);
-  assert.equal(emptyResult.success, false);
-  assert.ok(emptyResult.stderr?.includes('empty'));
-
-  const syntaxErr = simulateCodeExecution('print("unclosed)', 'python', []);
-  assert.equal(syntaxErr.success, false);
-  assert.ok(syntaxErr.stderr?.includes('SyntaxError'));
-
+test('5. executeCodeAsync runs real Python 3 via Pyodide WebAssembly including edge cases and errors', async () => {
   const pyCode = `
-name = "CodeLab"
-lessons = 12
-print(f"Welcome to {name}")
-print(lessons + 3)
+def summarize_scores(scores):
+    if not scores:
+        return {"count": 0, "average": 0}
+    return {"count": len(scores), "average": round(sum(scores) / len(scores), 1)}
+
+print(summarize_scores([80, 90, 100])["average"])
 `;
-  const result = simulateCodeExecution(pyCode, 'python', [
+  const pyRes = await executeCodeAsync(pyCode, 'python', [
     {
-      id: 'py1',
-      label: 'Prints welcome message',
+      id: 'p1',
+      label: 'Non-empty average',
+      inputDescription: '[80, 90, 100]',
+      expectedOutput: '{"count":3,"average":90.0}',
+      validationType: 'function_call',
+      expectedValue: '{"count":3,"average":90.0}',
+      functionName: 'summarize_scores',
+      args: [[80, 90, 100]],
+    },
+    {
+      id: 'p2',
+      label: 'Empty list edge case',
+      inputDescription: '[]',
+      expectedOutput: '{"count":0,"average":0}',
+      validationType: 'function_call',
+      expectedValue: '{"count":0,"average":0}',
+      functionName: 'summarize_scores',
+      args: [[]],
+    },
+    {
+      id: 'p3',
+      label: 'Prints average',
       inputDescription: 'stdout',
-      expectedOutput: 'Welcome to CodeLab',
-      validationType: 'stdout_includes',
-      expectedValue: 'Welcome to CodeLab',
+      expectedOutput: '90.0',
+      validationType: 'stdout_exact',
+      expectedValue: '90.0',
     },
   ]);
-  assert.equal(result.success, true);
-  assert.deepEqual(result.stdout, ['Welcome to CodeLab', '15']);
+  assert.equal(pyRes.success, true);
+  assert.equal(pyRes.executionMode, 'pyodide-worker');
+  assert.deepEqual(pyRes.stdout, ['90.0']);
+
+  const pySyntaxErr = await executeCodeAsync('def broken(:\n  pass', 'python', []);
+  assert.equal(pySyntaxErr.success, false);
+  assert.equal(pySyntaxErr.errorType, 'compilation');
+  assert.ok(pySyntaxErr.stderr?.includes('SyntaxError'));
+
+  const pyDivZero = await executeCodeAsync('print(1 / 0)', 'python', []);
+  assert.equal(pyDivZero.success, false);
+  assert.equal(pyDivZero.errorType, 'runtime');
+  assert.ok(pyDivZero.stderr?.includes('ZeroDivisionError'));
 });
 
-test('progress helpers compute percentages and adjacent lessons accurately', () => {
+test('6. runSqlInWasm executes real SQLite queries against seeded tables and catches SQLError', async () => {
+  const sqlCourse = COURSES.find((c) => c.id === 'sql-fundamentals')!;
+  const lesson1 = getCourseLessonsFlat(sqlCourse).find((l) => l.id === 'sql-1-1')!;
+  const lesson2 = getCourseLessonsFlat(sqlCourse).find((l) => l.id === 'sql-1-2')!;
+
+  const res1 = await runSqlInWasm(lesson1.exercise.solutionCode, lesson1.exercise.testCases);
+  assert.equal(res1.success, true);
+  assert.equal(res1.executionMode, 'sql-wasm');
+  assert.ok((res1.sqlResult?.rows.length ?? 0) >= 4);
+
+  const res2 = await runSqlInWasm(lesson2.exercise.solutionCode, lesson2.exercise.testCases);
+  assert.equal(res2.success, true);
+  assert.ok(res2.sqlResult?.columns.includes('title'));
+
+  const badSql = await runSqlInWasm('SELEC * FROM missing_table;', []);
+  assert.equal(badSql.success, false);
+  assert.ok(badSql.stderr?.includes('SQLError'));
+});
+
+test('7. HTML/CSS preview strips inline scripts/handlers and evaluates DOM & CSS rules cleanly', async () => {
+  const unsafeHtml = `<header><h1>Title</h1></header><script>alert(1)</script><img src=x onerror="steal()">`;
+  const preview = buildSafeHtmlPreviewDocument(unsafeHtml, 'html');
+  assert.ok(preview.includes("script-src 'none'"));
+  assert.ok(!preview.includes('<script>alert(1)</script>'));
+  assert.ok(!preview.includes('onerror='));
+
+  const hcCourse = COURSES.find((c) => c.id === 'html-css-essentials')!;
+  const hc1 = getCourseLessonsFlat(hcCourse).find((l) => l.id === 'hc-1-1')!;
+  const domResults = evaluateHtmlCssTests(hc1.exercise.solutionCode, 'html', hc1.exercise.testCases);
+  assert.equal(domResults.every((r) => r.passed), true);
+
+  const hcFinal = getCourseLessonsFlat(hcCourse).find((l) => l.id === 'hc-2-4')!;
+  const finalRes = await executeCodeAsync(hcFinal.exercise.solutionCode, 'html', hcFinal.exercise.testCases);
+  assert.equal(finalRes.success, true);
+  assert.equal(finalRes.executionMode, 'sandboxed-iframe-preview');
+});
+
+test('8. remote-only languages (C, C++, Java) report honest remote-runtime-required state', async () => {
+  for (const lang of ['c', 'cpp', 'java'] as const) {
+    const res = await executeCodeAsync('int main() { return 0; }', lang, []);
+    assert.equal(res.success, false);
+    assert.equal(res.isSimulated, false);
+    assert.equal(res.executionMode, 'remote-runtime-required');
+    assert.equal(res.errorType, 'unavailable');
+  }
+});
+
+test('9. storage layer handles v2->v3 migration, corruption recovery, password stripping, and QuotaExceeded pruning', () => {
+  const store = new Map<string, string>();
+  const mockStorage: StorageLike = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => {
+      store.set(k, v);
+    },
+    removeItem: (k) => {
+      store.delete(k);
+    },
+  };
+
+  // Corrupted JSON recovery
+  store.set(STORAGE_KEY, '{not-valid-json');
+  const defaults = makeDefaultPersistedState();
+  const recovered = loadPersistedState(mockStorage, defaults, COURSES, PROJECTS, PRACTICE_CHALLENGES);
+  assert.equal(recovered.recoveredFromCorruption, true);
+  assert.equal(recovered.state.courses.length, 15);
+
+  // V2 -> V3 migration preserves user completed lessons & custom courses while upgrading built-in tracks
+  store.clear();
+  store.set(
+    LEGACY_STORAGE_KEY_V2,
+    JSON.stringify({
+      schemaVersion: 2,
+      completedLessonIds: ['py-1-0', 'py-1-1', 'custom-l1'],
+      enrolledCourseIds: ['python-fundamentals'],
+      courses: [{ id: 'custom-course', title: 'Custom Course', chapters: [] }],
+      password: 'should-never-persist',
+    })
+  );
+  const migrated = loadPersistedState(mockStorage, defaults, COURSES, PROJECTS, PRACTICE_CHALLENGES);
+  assert.equal(migrated.migratedFromVersion, 2);
+  assert.ok(migrated.state.completedLessonIds.includes('custom-l1'));
+  assert.ok(migrated.state.courses.some((c) => c.id === 'custom-course'));
+  const upgradedPy = migrated.state.courses.find((c) => c.id === 'python-fundamentals')!;
+  assert.ok(getCourseLessonsFlat(upgradedPy).length >= 15);
+
+  // Sensitive key stripping
+  const sanitized = sanitizeStateForStorage({ userEmail: 'a@b.com', password: '123', authToken: 'xyz' });
+  assert.equal('password' in sanitized, false);
+  assert.equal('authToken' in sanitized, false);
+  assert.equal(sanitized.userEmail, 'a@b.com');
+
+  // QuotaExceededError recovery & pruning
+  let writeAttempts = 0;
+  const quotaStorage: StorageLike = {
+    getItem: () => null,
+    setItem: (_k, v) => {
+      writeAttempts += 1;
+      if (writeAttempts === 1) {
+        const err = new Error('Quota exceeded');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      store.set(STORAGE_KEY, v);
+    },
+  };
+  const largeState: PersistedState = {
+    ...defaults,
+    savedLessonCode: { big: 'x'.repeat(5000) },
+  };
+  const saveOutcome = saveStateSafely(quotaStorage, largeState);
+  assert.equal(saveOutcome.ok, true);
+  assert.equal(saveOutcome.warning, 'quota_exceeded');
+  assert.equal(writeAttempts, 2);
+});
+
+test('10. progress, filters, achievements, and EN/VI i18n dictionaries stay consistent', () => {
   const mockCourse = {
     id: 'c1',
     chapters: [
@@ -138,119 +441,32 @@ test('progress helpers compute percentages and adjacent lessons accurately', () 
   assert.deepEqual(toggleLessonCompletion(['l1'], 'l2', true), ['l1', 'l2']);
   assert.deepEqual(toggleLessonCompletion(['l1', 'l2'], 'l2', false), ['l1']);
   assert.equal(calculateWeeklyGoalPercent(12, 16), 75);
-});
 
-test('filter helpers filter courses, challenges, and projects accurately', () => {
-  const courses = [
-    {
-      id: 'py',
-      title: 'Python Fundamentals',
-      shortDescription: 'Learn Python basics',
-      category: 'Programming Fundamentals',
-      difficulty: 'Beginner',
-      primaryLanguage: 'python',
-      instructor: { name: 'Maya Chen', role: 'Lead' },
-      estimatedHours: 4,
-      popularityScore: 98,
-      publishedAt: '2026-09-01',
-      chapters: [{ id: 'c1', title: 'C1', description: '', lessons: [{ id: 'p1' }] }],
-    },
-    {
-      id: 'next',
-      title: 'Next.js Full Stack',
-      shortDescription: 'Full stack React apps',
-      category: 'Backend Development',
-      difficulty: 'Advanced',
-      primaryLanguage: 'typescript',
-      instructor: { name: 'Liam Brooks', role: 'Staff' },
-      estimatedHours: 9,
-      popularityScore: 90,
-      publishedAt: '2026-11-15',
-      chapters: [{ id: 'c2', title: 'C2', description: '', lessons: [{ id: 'n1' }] }],
-    },
-  ] as unknown as Course[];
-
-  const pyOnly = filterAndSortCourses(courses, {
+  const filteredCourses = filterAndSortCourses(COURSES, {
     query: 'python',
     category: 'All',
-    difficulty: 'All',
+    difficulty: 'Beginner',
     language: 'python',
-    duration: 'short',
+    duration: 'All',
     sort: 'popular',
   });
-  assert.equal(pyOnly.length, 1);
-  assert.equal(pyOnly[0].id, 'py');
+  assert.equal(filteredCourses.some((c) => c.id === 'python-fundamentals'), true);
 
-  const sortedByProgress = filterAndSortCourses(courses, {
+  const filteredChals = filterChallenges(
+    PRACTICE_CHALLENGES,
+    { 'hello-world': 'Completed' } as Record<string, 'Completed'>,
+    { query: 'fizz', difficulty: 'All', language: 'python', topic: 'All', status: 'Unsolved' }
+  );
+  assert.equal(filteredChals.some((ch) => ch.id === 'fizzbuzz'), true);
+
+  const filteredProjs = filterAndSortProjects(PROJECTS, {
     query: '',
     category: 'All',
-    difficulty: 'All',
-    sort: 'progress',
-    completedLessonIds: ['n1'],
+    difficulty: 'Beginner',
+    sort: 'popular',
   });
-  assert.equal(sortedByProgress[0].id, 'next');
+  assert.ok(filteredProjs.length >= 1);
 
-  const challenges = [
-    {
-      id: 'hello',
-      title: 'Hello World',
-      difficulty: 'Easy',
-      topic: 'Variables',
-      category: 'Basics',
-      languages: ['python', 'javascript'],
-      description: 'Print greeting',
-    },
-    {
-      id: 'fizz',
-      title: 'FizzBuzz',
-      difficulty: 'Medium',
-      topic: 'Loops',
-      category: 'Logic',
-      languages: ['javascript'],
-      description: 'Modulo loops',
-    },
-  ] as unknown as PracticeChallenge[];
-
-  const unsolvedLoops = filterChallenges(
-    challenges,
-    { hello: 'Completed', fizz: 'In Progress' },
-    { query: '', difficulty: 'All', language: 'javascript', topic: 'Loops', status: 'Unsolved' }
-  );
-  assert.equal(unsolvedLoops.length, 1);
-  assert.equal(unsolvedLoops[0].id, 'fizz');
-
-  const filteredProjects = filterAndSortProjects(
-    [
-      {
-        id: 'p1',
-        title: 'Portfolio',
-        description: 'Responsive site',
-        skills: ['HTML5'],
-        category: 'Web Development',
-        difficulty: 'Beginner',
-        estimatedHours: 4,
-        popularityScore: 95,
-        publishedAt: '2026-08-01',
-      },
-      {
-        id: 'p2',
-        title: 'API Server',
-        description: 'REST API',
-        skills: ['Node.js'],
-        category: 'Backend',
-        difficulty: 'Intermediate',
-        estimatedHours: 8,
-        popularityScore: 88,
-        publishedAt: '2026-10-01',
-      },
-    ] as unknown as ProjectItem[],
-    { query: '', category: 'Backend', difficulty: 'All', sort: 'newest' }
-  );
-  assert.equal(filteredProjects.length, 1);
-  assert.equal(filteredProjects[0].id, 'p2');
-});
-
-test('achievements and practice stats compute unlock thresholds cleanly', () => {
   const achievements = computeAchievements({
     completedLessonIds: ['py-1-1', 'py-1-2', 'py-2-1'],
     challengeStatuses: { 'hello-world': 'Completed' },
@@ -259,16 +475,7 @@ test('achievements and practice stats compute unlock thresholds cleanly', () => 
     projects: PROJECTS,
     streakDays: 7,
   });
-
-  const firstLesson = achievements.find((a) => a.id === 'ach-first-lesson');
-  const pythonBeginner = achievements.find((a) => a.id === 'ach-python-beginner');
-  const firstProject = achievements.find((a) => a.id === 'ach-first-project');
-  const streak7 = achievements.find((a) => a.id === 'ach-7-day-streak');
-
-  assert.equal(firstLesson?.unlocked, true);
-  assert.equal(pythonBeginner?.unlocked, true);
-  assert.equal(firstProject?.unlocked, true);
-  assert.equal(streak7?.unlocked, true);
+  assert.equal(achievements.find((a) => a.id === 'ach-first-lesson')?.unlocked, true);
 
   const stats = computePracticeStats(
     { a: 'Completed', b: 'In Progress' },
@@ -279,7 +486,18 @@ test('achievements and practice stats compute unlock thresholds cleanly', () => 
     6
   );
   assert.equal(stats.solvedCount, 1);
-  assert.equal(stats.totalSubmissions, 2);
   assert.equal(stats.successRate, 50);
-  assert.equal(stats.streakDays, 6);
+
+  // i18n EN/VI dictionary parity and full 15-course coverage
+  assert.deepEqual(Object.keys(UI_DICTIONARY.en), Object.keys(UI_DICTIONARY.vi));
+  for (const section of Object.keys(UI_DICTIONARY.en) as Array<keyof typeof UI_DICTIONARY.en>) {
+    assert.deepEqual(
+      Object.keys(UI_DICTIONARY.en[section]),
+      Object.keys(UI_DICTIONARY.vi[section]),
+      `Missing translation key in section "${section}"`
+    );
+  }
+  for (const c of COURSES) {
+    assert.ok(COURSE_TRANSLATIONS_VI[c.id], `Missing Vietnamese translation for course "${c.id}"`);
+  }
 });

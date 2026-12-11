@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, Eye, EyeOff, Info } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { useLearning } from '../context/LearningContext';
 import { useToast } from '../context/ToastContext';
 import { useRouter } from '../context/RouterContext';
+import { useI18n } from '../i18n/useI18n';
 
 export type AuthMode = 'login' | 'register' | 'forgot-password';
 
@@ -28,6 +30,7 @@ function getPasswordStrength(password: string): { label: string; score: number; 
 export function AuthPage({ mode }: AuthPageProps) {
   const { navigate } = useRouter();
   const { showToast } = useToast();
+  const { t } = useI18n();
   const { signInDemo, registerDemo, userEmail } = useLearning();
 
   const [name, setName] = useState('');
@@ -79,15 +82,18 @@ export function AuthPage({ mode }: AuthPageProps) {
 
   return (
     <div className="min-h-screen bg-[#F8F9FC] dark:bg-[#0B1120] flex flex-col justify-between px-4 py-8">
-      <div className="mx-auto w-full max-w-md flex items-center justify-between">
+      <div className="mx-auto w-full max-w-md flex items-center justify-between gap-3">
         <BrandLogo onClick={() => navigate('/')} />
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="text-xs font-medium text-[#64748B] hover:text-[#172033] dark:hover:text-white"
-        >
-          Back to Home
-        </button>
+        <div className="flex items-center gap-3">
+          <LanguageSwitcher compact />
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="text-xs font-medium text-[#64748B] hover:text-[#172033] dark:hover:text-white"
+          >
+            {t.actions.backToHome}
+          </button>
+        </div>
       </div>
 
       <main className="mx-auto w-full max-w-md my-8">
@@ -95,10 +101,10 @@ export function AuthPage({ mode }: AuthPageProps) {
           <div>
             <h1 className="font-display text-2xl font-bold tracking-tight text-[#172033] dark:text-slate-100">
               {mode === 'login'
-                ? 'Sign in to CodeLab'
+                ? t.auth.signInTitle
                 : mode === 'register'
-                ? 'Create your CodeLab account'
-                : 'Reset your password'}
+                ? t.auth.registerTitle
+                : t.auth.resetTitle}
             </h1>
             <p className="mt-1.5 text-sm text-[#64748B] dark:text-slate-400">
               {mode === 'login'
@@ -112,9 +118,7 @@ export function AuthPage({ mode }: AuthPageProps) {
           {/* Honest Local Demo Notice */}
           <div className="rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/30 px-3.5 py-2.5 text-xs text-indigo-950 dark:text-indigo-200 flex items-start gap-2">
             <Info className="h-4 w-4 text-[#635BFF] shrink-0 mt-0.5" aria-hidden="true" />
-            <span>
-              <strong>Local Demo Authentication:</strong> Progress and profile settings are saved directly in your browser’s localStorage.
-            </span>
+            <span>{t.auth.demoBanner}</span>
           </div>
 
           {error && (

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 interface LessonDiagramProps {
   type: 'variables' | 'box-model' | 'component-tree' | 'sql-join' | 'event-loop' | 'git-flow';

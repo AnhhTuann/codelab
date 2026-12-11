@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { Award, BookOpen, CheckCircle2, Clock, Code2, ExternalLink, FolderKanban } from 'lucide-react';
 import { AppLayout } from '../components/AppLayout';
 import { ProgressBar } from '../components/ProgressBar';

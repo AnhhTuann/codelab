@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppLayout } from '../components/AppLayout';
 import { CourseCard } from '../components/CourseCard';
 import { EmptyState } from '../components/EmptyState';
@@ -7,6 +7,7 @@ import { SearchBar } from '../components/SearchBar';
 import { useLearning } from '../context/LearningContext';
 import { useToast } from '../context/ToastContext';
 import { useRouter } from '../context/RouterContext';
+import { useI18n } from '../i18n/useI18n';
 import {
   filterAndSortCourses,
   type CourseSortOption,
@@ -52,6 +53,7 @@ const LANGUAGES: Array<{ label: string; value: ProgrammingLanguage | 'All' }> = 
 export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
   const { navigate } = useRouter();
   const { showToast } = useToast();
+  const { t } = useI18n();
   const {
     courses,
     enrolledCourseIds,
@@ -113,22 +115,20 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
   };
 
   return (
-    <AppLayout title={enrolledOnly ? 'My Learning' : 'Explore Courses'}>
+    <AppLayout title={enrolledOnly ? t.nav.myLearning : t.courses.title}>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <h2 className="font-display text-2xl font-bold tracking-tight text-[#172033] dark:text-slate-100">
-              {enrolledOnly ? 'My Enrolled Courses' : 'Course Catalog'}
+              {enrolledOnly ? t.nav.myLearning : t.courses.title}
             </h2>
             <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
-              {enrolledOnly
-                ? 'Resume active tracks or jump straight into your next lesson.'
-                : 'Structured programming curricula built around hands-on coding exercises.'}
+              {t.courses.subtitle}
             </p>
           </div>
 
           <span className="text-xs font-medium text-[#64748B] dark:text-slate-400 tabular-nums">
-            Showing {filteredCourses.length} of {baseCourses.length} courses
+            {filteredCourses.length} / {baseCourses.length}
           </span>
         </div>
 
@@ -137,7 +137,7 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
           <SearchBar
             value={query}
             onChange={setQuery}
-            placeholder="Search courses, languages, or instructors..."
+            placeholder={t.courses.searchPlaceholder}
             label="Search courses"
             className="sm:col-span-2 lg:col-span-4"
           />
@@ -146,7 +146,7 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
             value={category}
             onChange={(val) => setCategory(val as CourseCategory | 'All')}
             options={CATEGORIES.map((c) => ({
-              label: c === 'All' ? 'All Categories' : c,
+              label: c === 'All' ? t.courses.allCategories : c,
               value: c,
             }))}
             className="lg:col-span-2"
@@ -155,7 +155,10 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
             label="Filter by language"
             value={language}
             onChange={(val) => setLanguage(val as ProgrammingLanguage | 'All')}
-            options={LANGUAGES}
+            options={LANGUAGES.map((l) => ({
+              label: l.value === 'All' ? t.courses.allLanguages : l.label,
+              value: l.value,
+            }))}
             className="lg:col-span-2"
           />
           <FilterDropdown
@@ -163,7 +166,7 @@ export function CoursesPage({ enrolledOnly = false }: CoursesPageProps) {
             value={difficulty}
             onChange={(val) => setDifficulty(val as Difficulty | 'All')}
             options={DIFFICULTIES.map((d) => ({
-              label: d === 'All' ? 'All Levels' : d,
+              label: d === 'All' ? t.courses.allDifficulties : d,
               value: d,
             }))}
             className="lg:col-span-1"

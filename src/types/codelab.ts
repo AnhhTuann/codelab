@@ -1,5 +1,7 @@
 export type Difficulty = 'Beginner' | 'Intermediate' | 'Advanced';
 export type ChallengeDifficulty = 'Easy' | 'Medium' | 'Hard';
+export type UiLanguage = 'en' | 'vi';
+
 export type ProgrammingLanguage =
   | 'python'
   | 'javascript'
@@ -49,14 +51,50 @@ export interface KnowledgeCheck {
   explanation: string;
 }
 
+export interface DomCheckSpec {
+  selector: string;
+  minCount?: number;
+  attribute?: string;
+  expectedAttrIncludes?: string;
+  cssProperty?: string;
+  cssValueIncludes?: string;
+  textIncludes?: string;
+}
+
+export interface SqlCheckSpec {
+  minRows?: number;
+  maxRows?: number;
+  requiredColumns?: string[];
+  expectedCell?: {
+    row: number;
+    col: string;
+    value: string | number;
+  };
+}
+
+export type TestValidationType =
+  | 'function_call'
+  | 'stdout_exact'
+  | 'stdout_includes'
+  | 'dom_query'
+  | 'sql_query'
+  | 'js_eval'
+  | 'code_includes';
+
 export interface TestCase {
   id: string;
   label: string;
   inputDescription: string;
   expectedOutput: string;
-  validationType: 'stdout_includes' | 'stdout_exact' | 'code_includes' | 'js_eval';
+  validationType: TestValidationType;
   expectedValue: string;
   evalExpression?: string;
+  functionName?: string;
+  args?: unknown[];
+  expectedJson?: unknown;
+  stdinLines?: string[];
+  domCheck?: DomCheckSpec;
+  sqlCheck?: SqlCheckSpec;
 }
 
 export interface LessonExercise {
@@ -66,6 +104,7 @@ export interface LessonExercise {
   starterCode: string;
   solutionCode: string;
   hint: string;
+  hints?: string[];
   simulatedOutput: string;
   testCases: TestCase[];
 }
@@ -90,6 +129,7 @@ export interface Lesson {
   objectives: string[];
   summary: string;
   keyTakeaways?: string[];
+  commonMistakes?: string[];
   sections: LessonSection[];
   diagramType?: 'variables' | 'box-model' | 'component-tree' | 'sql-join' | 'event-loop' | 'git-flow';
   knowledgeCheck: KnowledgeCheck;
@@ -153,6 +193,7 @@ export interface PracticeChallenge {
   starterCode: Partial<Record<ProgrammingLanguage, string>>;
   solutionCode: Partial<Record<ProgrammingLanguage, string>>;
   hint: string;
+  hints?: string[];
   testCases: TestCase[];
 }
 
@@ -248,25 +289,51 @@ export interface NotificationItem {
 }
 
 export type ExecutionMode =
-  | 'web-worker-js'
+  | 'sandboxed-iframe-js'
+  | 'pyodide-worker'
+  | 'sql-wasm'
   | 'sandboxed-iframe-preview'
-  | 'browser-educational-runner'
-  | 'remote-runtime-required';
+  | 'remote-runtime-required'
+  | 'validation-error';
+
+export type ExecutionErrorType =
+  | 'compilation'
+  | 'runtime'
+  | 'timeout'
+  | 'validation'
+  | 'unavailable';
+
+export interface CodeDiagnostic {
+  line?: number;
+  column?: number;
+  message: string;
+  severity: 'error' | 'warning';
+}
+
+export interface TestCaseResult {
+  id: string;
+  label: string;
+  passed: boolean;
+  expected: string;
+  actual: string;
+  error?: string;
+}
 
 export interface ExecutionResult {
   success: boolean;
   stdout: string[];
   stderr: string | null;
+  errorType?: ExecutionErrorType;
+  diagnostics?: CodeDiagnostic[];
   executionTimeMs: number;
   executionMode: ExecutionMode;
   runtimeLabel: string;
   isSimulated: boolean;
+  truncated?: boolean;
   htmlPreview?: string;
-  testResults: {
-    id: string;
-    label: string;
-    passed: boolean;
-    expected: string;
-    actual: string;
-  }[];
+  sqlResult?: {
+    columns: string[];
+    rows: (string | number | null)[][];
+  };
+  testResults: TestCaseResult[];
 }

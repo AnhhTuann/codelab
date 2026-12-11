@@ -20,6 +20,7 @@ import { ProgressBar } from '../components/ProgressBar';
 import { StatCard } from '../components/StatCard';
 import { useLearning } from '../context/LearningContext';
 import { useRouter } from '../context/RouterContext';
+import { useI18n } from '../i18n/useI18n';
 import { WEEKLY_ACTIVITY } from '../data/user';
 import {
   calculateCourseProgress,
@@ -29,6 +30,7 @@ import {
 
 export function DashboardPage() {
   const { navigate } = useRouter();
+  const { language, t, localizeCourse, localizeLesson } = useI18n();
   const {
     courses,
     challenges,
@@ -52,7 +54,7 @@ export function DashboardPage() {
   const [newGoalTitle, setNewGoalTitle] = useState('');
 
   const firstName = userName.split(' ')[0] || 'Alex';
-  const todayLabel = new Date().toLocaleDateString('en-US', {
+  const todayLabel = new Date().toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-US', {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -85,8 +87,11 @@ export function DashboardPage() {
     setNewGoalTitle('');
   };
 
+  const locPrimaryCourse = primaryCourse ? localizeCourse(primaryCourse) : null;
+  const locNextLesson = nextLesson ? localizeLesson(nextLesson) : null;
+
   return (
-    <AppLayout title="Dashboard">
+    <AppLayout title={t.dashboard.title}>
       <div className="space-y-8">
         {/* Welcome Banner */}
         <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -95,13 +100,13 @@ export function DashboardPage() {
               <Calendar className="h-3.5 w-3.5 text-[#635BFF]" aria-hidden="true" />
               <span>{todayLabel}</span>
               <span aria-hidden="true">·</span>
-              <span>Daily goal: {dailyMinutesTarget} min</span>
+              <span>{t.dashboard.dailyGoalLabel}: {dailyMinutesTarget} min</span>
             </div>
             <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#172033] dark:text-slate-100">
-              Good morning, {firstName}!
+              {t.dashboard.greeting}, {firstName}!
             </h2>
             <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
-              Pick up where you left off or tackle today’s coding challenge.
+              {t.dashboard.subtitle}
             </p>
           </div>
           <button
@@ -109,7 +114,7 @@ export function DashboardPage() {
             onClick={() => navigate('/courses')}
             className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-sm font-medium text-[#172033] dark:text-slate-100 hover:border-[#635BFF] transition-colors whitespace-nowrap self-start sm:self-auto"
           >
-            <span>Explore Catalog</span>
+            <span>{t.actions.exploreCatalog}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </section>
@@ -117,37 +122,37 @@ export function DashboardPage() {
         {/* Overview KPI Grid — 5 Cards */}
         <section aria-label="Learning statistics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <StatCard
-            label="Learning Hours"
+            label={t.dashboard.learningHours}
             value={`${hoursLearned} hrs`}
-            helper={`Weekly goal: ${weeklyGoalPct}%`}
+            helper={`${t.dashboard.weeklyGoalPrefix}: ${weeklyGoalPct}%`}
             icon={Clock}
             accent="indigo"
           />
           <StatCard
-            label="Lessons Completed"
+            label={t.dashboard.lessonsCompleted}
             value={completedLessonIds.length}
-            helper="Across enrolled tracks"
+            helper={t.dashboard.acrossEnrolled}
             icon={CheckCircle2}
             accent="emerald"
           />
           <StatCard
-            label="Active Courses"
+            label={t.dashboard.activeCourses}
             value={enrolledCourses.length}
-            helper="In progress"
+            helper={t.dashboard.inProgress}
             icon={Layers}
             accent="blue"
           />
           <StatCard
-            label="Challenges Solved"
+            label={t.dashboard.challengesSolved}
             value={solvedCount}
-            helper={`Of ${challenges.length} available`}
+            helper={`${challenges.length} ${t.dashboard.availableSuffix}`}
             icon={Code2}
             accent="slate"
           />
           <StatCard
-            label="Current Streak"
+            label={t.dashboard.currentStreak}
             value={`${streakDays} days`}
-            helper="Consistent study"
+            helper={t.dashboard.consistentStudy}
             icon={Flame}
             accent="indigo"
           />
@@ -155,31 +160,31 @@ export function DashboardPage() {
 
         {/* Continue Learning + Weekly Activity */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {primaryCourse && nextLesson && (
+          {primaryCourse && nextLesson && locPrimaryCourse && locNextLesson && (
             <section className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col justify-between">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[#635BFF] dark:text-indigo-400">
-                    Continue Learning
+                    {t.dashboard.continueLearning}
                   </span>
                   <DifficultyBadge level={primaryCourse.difficulty} />
                 </div>
 
                 <h3 className="mt-2 font-display text-xl font-bold text-[#172033] dark:text-slate-100">
-                  {primaryCourse.title}
+                  {locPrimaryCourse.title}
                 </h3>
                 <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
-                  Next up: <span className="font-medium text-[#172033] dark:text-slate-200">{nextLesson.title}</span> · {nextLesson.durationMinutes} min
+                  {t.dashboard.nextUp}: <span className="font-medium text-[#172033] dark:text-slate-200">{locNextLesson.title}</span> · {nextLesson.durationMinutes} min
                 </p>
                 <p className="mt-3 text-sm text-[#64748B] dark:text-slate-400 leading-relaxed">
-                  {nextLesson.summary}
+                  {locNextLesson.summary}
                 </p>
               </div>
 
               <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 space-y-4">
                 <ProgressBar
                   value={primaryProgress.percentage}
-                  label={`${primaryProgress.completedCount} of ${primaryProgress.totalCount} lessons completed`}
+                  label={`${primaryProgress.completedCount} / ${primaryProgress.totalCount} ${t.courses.lessonsLabel}`}
                   showPercentage
                   size="md"
                 />
@@ -189,7 +194,7 @@ export function DashboardPage() {
                     onClick={() => navigate(`/learn/${primaryCourse.id}/${nextLesson.id}`)}
                     className="inline-flex items-center gap-2 rounded-lg bg-[#635BFF] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#5249F5] transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
                   >
-                    <span>Resume Lesson</span>
+                    <span>{t.actions.resumeLesson}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
@@ -197,7 +202,7 @@ export function DashboardPage() {
                     onClick={() => navigate(`/courses/${primaryCourse.id}`)}
                     className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm font-medium text-[#172033] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
                   >
-                    <span>Course Syllabus</span>
+                    <span>{t.actions.courseSyllabus}</span>
                   </button>
                 </div>
               </div>
@@ -208,10 +213,10 @@ export function DashboardPage() {
           <section className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
             <div className="flex items-center justify-between gap-2 mb-2">
               <h3 className="font-display text-base font-semibold text-[#172033] dark:text-slate-100">
-                Weekly Learning Activity
+                {t.dashboard.weeklyActivity}
               </h3>
               <span className="text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
-                Goal: {weeklyTargetHours}h
+                {t.dashboard.weeklyGoalPrefix}: {weeklyTargetHours}h
               </span>
             </div>
             <ActivityChart data={WEEKLY_ACTIVITY} />
@@ -228,7 +233,7 @@ export function DashboardPage() {
                   <div className="flex items-center gap-2 text-xs">
                     <Terminal className="h-4 w-4 text-[#635BFF]" aria-hidden="true" />
                     <span className="font-semibold text-[#635BFF] dark:text-indigo-400">
-                      Daily Coding Challenge
+                      {t.dashboard.dailyChallenge}
                     </span>
                     <span aria-hidden="true">·</span>
                     <DifficultyBadge level={dailyChallenge.difficulty} />
@@ -245,7 +250,7 @@ export function DashboardPage() {
                   onClick={() => navigate(`/practice/${dailyChallenge.id}`)}
                   className="inline-flex items-center gap-2 rounded-lg bg-[#635BFF] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#5249F5] transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
                 >
-                  <span>Solve Challenge</span>
+                  <span>{t.actions.solveChallenge}</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
@@ -254,14 +259,14 @@ export function DashboardPage() {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-lg font-semibold text-[#172033] dark:text-slate-100">
-                  Recently Accessed Courses
+                  {t.dashboard.recentCourses}
                 </h3>
                 <button
                   type="button"
                   onClick={() => navigate('/my-learning')}
                   className="text-xs font-semibold text-[#635BFF] dark:text-indigo-400 hover:underline"
                 >
-                  View My Learning
+                  {t.actions.viewMyLearning}
                 </button>
               </div>
 
@@ -271,6 +276,7 @@ export function DashboardPage() {
                   const courseLessons = getCourseLessonsFlat(course);
                   const resumeLesson =
                     courseLessons.find((l) => !completedLessonIds.includes(l.id)) ?? courseLessons[0];
+                  const locCourse = localizeCourse(course);
                   return (
                     <div
                       key={course.id}
@@ -282,18 +288,18 @@ export function DashboardPage() {
                           <DifficultyBadge level={course.difficulty} />
                         </div>
                         <h4 className="mt-1.5 font-display text-base font-semibold text-[#172033] dark:text-slate-100">
-                          {course.title}
+                          {locCourse.title}
                         </h4>
                         {resumeLesson && (
                           <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400">
-                            Next: {resumeLesson.title}
+                            {t.dashboard.nextUp}: {localizeLesson(resumeLesson).title}
                           </p>
                         )}
                       </div>
                       <div className="space-y-3">
                         <ProgressBar
                           value={prog.percentage}
-                          label={`${prog.completedCount}/${prog.totalCount} lessons`}
+                          label={`${prog.completedCount}/${prog.totalCount} ${t.courses.lessonsLabel}`}
                           showPercentage
                         />
                         {resumeLesson && (
@@ -303,7 +309,7 @@ export function DashboardPage() {
                             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#635BFF] dark:text-indigo-400 hover:underline"
                           >
                             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Open Workspace</span>
+                            <span>{t.actions.openWorkspace}</span>
                           </button>
                         )}
                       </div>
@@ -319,10 +325,10 @@ export function DashboardPage() {
             <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between">
               <div>
                 <h3 className="font-display text-base font-semibold text-[#172033] dark:text-slate-100">
-                  Upcoming Learning Goals
+                  {t.dashboard.upcomingGoals}
                 </h3>
                 <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400">
-                  Track weekly milestones across courses and projects.
+                  {t.dashboard.goalsSubtitle}
                 </p>
 
                 <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
@@ -360,14 +366,14 @@ export function DashboardPage() {
 
               <form onSubmit={handleAddGoal} className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
                 <label htmlFor="new-goal-input" className="sr-only">
-                  Add learning goal
+                  {t.dashboard.addGoalPlaceholder}
                 </label>
                 <input
                   id="new-goal-input"
                   type="text"
                   value={newGoalTitle}
                   onChange={(e) => setNewGoalTitle(e.target.value)}
-                  placeholder="Add a learning goal..."
+                  placeholder={t.dashboard.addGoalPlaceholder}
                   className="flex-1 min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F8F9FC] dark:bg-slate-800 px-3 py-1.5 text-xs text-[#172033] dark:text-slate-100 placeholder:text-[#64748B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
                 />
                 <button
@@ -383,7 +389,7 @@ export function DashboardPage() {
             {/* Recent Activity Feed */}
             <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
               <h3 className="font-display text-base font-semibold text-[#172033] dark:text-slate-100">
-                Recent Activity
+                {t.dashboard.recentActivity}
               </h3>
               <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
                 {activities.slice(0, 4).map((act) => (
@@ -411,14 +417,14 @@ export function DashboardPage() {
           <section className="space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-semibold text-[#172033] dark:text-slate-100">
-                Recommended for You
+                {t.dashboard.recommended}
               </h3>
               <button
                 type="button"
                 onClick={() => navigate('/courses')}
                 className="text-xs font-semibold text-[#635BFF] dark:text-indigo-400 hover:underline"
               >
-                Browse all {courses.length} courses
+                {t.actions.browseAllCourses} ({courses.length})
               </button>
             </div>
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
